@@ -24,8 +24,8 @@ type Difficulty = 'easy' | 'normal' | 'hard' | 'master';
 
 const DIFFICULTY_CONFIG: Record<Difficulty, { depth: number; multipv: number }> = {
   easy: { depth: 4, multipv: 3 },
-  normal: { depth: 8, multipv: 3 },
-  hard: { depth: 10, multipv: 3 },
+  normal: { depth: 6, multipv: 3 },
+  hard: { depth: 8, multipv: 3 },
   master: { depth: 14, multipv: 1 },
 };
 

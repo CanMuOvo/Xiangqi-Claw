@@ -21,8 +21,8 @@ const DIFF_LABELS: Record<VsDifficulty, string> = {
 // 固定档位：深度值 + 说明（选中时展示，让玩家了解每档的思考强度）
 const DIFF_OPTIONS: { value: VsDifficulty; depth: number; hint: string }[] = [
   { value: 'easy', depth: 4, hint: '思考浅，偶尔失误，适合新手' },
-  { value: 'normal', depth: 8, hint: '中等深度，会犯小错' },
-  { value: 'hard', depth: 10, hint: '较深思考，需认真应对' },
+  { value: 'normal', depth: 6, hint: '中等深度，会犯小错' },
+  { value: 'hard', depth: 8, hint: '较深思考，需认真应对' },
   { value: 'master', depth: 14, hint: '全力搜索，考验实力' },
 ];
 
