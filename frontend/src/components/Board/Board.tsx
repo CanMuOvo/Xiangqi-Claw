@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Board as BoardType, PieceChar, Square } from '../../lib/fen';
 import { isRedPiece } from '../../lib/fen';
 import { BOARD_THEMES, themeVars, type BoardTheme } from '../../lib/boardThemes';
@@ -120,9 +120,12 @@ function Board({
     // 逐帧只改动画棋子的 transform，不触发 React 渲染
     const updateDom = (t: number) => {
       const ease = 1 - Math.pow(1 - t, 3);
-      const x = toX(dispCol(from.col)) + (toX(dispCol(to.col)) - toX(dispCol(from.col))) * ease;
-      const y = toY(dispRow(from.row)) + (toY(dispRow(to.row)) - toY(dispRow(from.row))) * ease;
-      animPieceRef.current?.setAttribute('transform', `translate(${x} ${y})`);
+      const x0 = toX(dispCol(from.col));
+      const y0 = toY(dispRow(from.row));
+      const dx = (toX(dispCol(to.col)) - x0) * ease;
+      const dy = (toY(dispRow(to.row)) - y0) * ease;
+      // CSS transform 由合成线程处理（配合 will-change），滤镜只需栅格化一次
+      animPieceRef.current?.style.setProperty('transform', `translate(${dx}px, ${dy}px)`);
 
       const cap = captureRef.current;
       const ghost = ghostRef.current;
@@ -554,25 +557,30 @@ function Board({
     return pieces;
   };
 
-  // 滑动动画中的棋子：DOM 逐帧更新位置，组件仅在动画开始/结束时渲染
+  // 滑动动画中的棋子：DOM 逐帧更新 CSS transform，组件仅在动画开始/结束时渲染
   const renderAnimPiece = () => {
     if (!effectiveAnim) return null;
     const { piece, from, to } = effectiveAnim;
     const t = anim ? animTRef.current : effectiveAnim.t;
     // easeOutCubic：加速启动、平稳落地
     const e = 1 - Math.pow(1 - t, 3);
-    const x = toX(displayCol(from.col)) + (toX(displayCol(to.col)) - toX(displayCol(from.col))) * e;
-    const y = toY(displayRow(from.row)) + (toY(displayRow(to.row)) - toY(displayRow(from.row))) * e;
+    const x0 = toX(displayCol(from.col));
+    const y0 = toY(displayRow(from.row));
+    const dx = (toX(displayCol(to.col)) - x0) * e;
+    const dy = (toY(displayRow(to.row)) - y0) * e;
     const isRed = isRedPiece(piece);
     return (
       <g
         ref={animPieceRef}
         className="piece-group anim-piece"
-        style={{ pointerEvents: 'none', color: isRed ? theme.piece.redInk : theme.piece.blackInk }}
-        transform={`translate(${x} ${y})`}
+        style={{
+          pointerEvents: 'none',
+          color: isRed ? theme.piece.redInk : theme.piece.blackInk,
+          transform: `translate(${dx}px, ${dy}px)`,
+        }}
       >
-        {renderPieceBody(0, 0, isRed)}
-        <text x={0} y={0}
+        {renderPieceBody(x0, y0, isRed)}
+        <text x={x0} y={y0}
           className={isRed ? 'piece-text-red' : 'piece-text-black'}
           textAnchor="middle" dominantBaseline="central"
           fontSize={CELL * 0.44} fontWeight="bold"
@@ -660,14 +668,10 @@ function Board({
     return rects;
   };
 
-  // 推演编号箭头：已移除（沙盘推演替代）
-  return (
-    <svg
-      ref={svgRef}
-      viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-      className="xiangqi-board"
-      style={themeVars(theme)}
-    >
+  // 静态背景（defs/木纹/网格/河界/光晕）只随主题变化：memo 后交互时不再重建这部分 React 元素，
+  // 浏览器得以缓存滤镜栅格化结果，走子/点选只重绘棋子层
+  const background = useMemo(() => (
+    <>
       <defs>
         <linearGradient id="wood-grad" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor={theme.surface[0]} />
@@ -738,6 +742,19 @@ function Board({
         {renderGrid()}
         {renderRiver()}
       </g>
+    </>
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [theme]);
+
+  // 推演编号箭头：已移除（沙盘推演替代）
+  return (
+    <svg
+      ref={svgRef}
+      viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+      className="xiangqi-board"
+      style={themeVars(theme)}
+    >
+      {background}
       {renderHighlights()}
       {renderClickTargets()}
       {renderPieces()}

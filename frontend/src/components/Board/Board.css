@@ -151,9 +151,11 @@
   50% { opacity: 0.45; transform: scale(1.05); }
 }
 
-/* 滑动动画中的棋子 */
+/* 滑动动画中的棋子：transform 由 rAF 逐帧驱动，禁用过渡以免拖影；
+   will-change 提升为独立合成层，滤镜只栅格化一次，位移走 GPU */
 .piece-group.anim-piece {
   transition: none;
+  will-change: transform;
   filter: drop-shadow(2px 4px 5px rgba(0, 0, 0, 0.4));
 }
 
