@@ -18,10 +18,42 @@
   --radius: 14px;
   --serif: 'Noto Serif SC', 'Songti SC', 'SimSun', 'STSong', serif;
   --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.35);
+  /* 卡片表面与主按钮：全站卡片底色、主操作渐变统一引用，不再逐处复制。
+     主按钮只保留一个强调层级（鎏金实底），次级操作一律玻璃描边 */
+  --card-bg: linear-gradient(170deg, rgba(26, 33, 52, 0.9), rgba(16, 21, 34, 0.95));
+  --primary-bg: linear-gradient(135deg, var(--gold-3), var(--gold));
+  --primary-ink: #171207;
+  /* 状态色：危险/成功/警示文本与描边底色，红黑双方走法色 */
+  --danger: #f3a6a2;
+  --danger-bg: rgba(214, 69, 65, 0.1);
+  --danger-border: rgba(214, 69, 65, 0.5);
+  --success: #7fc4a6;
+  --success-bg: rgba(77, 157, 124, 0.14);
+  --success-border: rgba(77, 157, 124, 0.5);
+  --gold-bg: rgba(200, 164, 92, 0.1);
+  --gold-border: rgba(200, 164, 92, 0.45);
+  --red-side: #e8837f;
+  --black-side: #8fb5e8;
+  /* 间距档位：卡片内边距/条目间隙统一取档 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  /* 棋盘可用宽度：同时受视口高度约束（180px 为顶栏+留白预算，SVG 宽高比 ≈ 0.9）。
+     棋盘与各双栏布局的棋盘列共用此 token，不再各自维护同一份 calc；
+     支持 dvh 的浏览器用动态视口高，手机地址栏收展时棋盘尺寸不跳动 */
+  --board-fit: calc((100vh - 180px) * 0.9);
   /* 字号全局倍率：各组件 font-size 统一写成 calc(Npx * var(--fs-scale))。
      默认 1 与原先逐像素一致，只在大屏/矮屏断点里调这一个值
      （宽屏放大字号，矮屏略微收小，见 App.css 的分档） */
   --fs-scale: 1;
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --board-fit: calc((100dvh - 180px) * 0.9);
+  }
 }
 
 *,

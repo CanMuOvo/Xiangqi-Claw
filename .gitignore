@@ -3,6 +3,7 @@ openai_apikey.txt
 great_router.txt
 .env
 .venv/
+.runtime/
 .qwen/
 node_modules/
 frontend/node_modules/
@@ -14,3 +15,8 @@ Pikafish/src/pikafish
 Pikafish/src/.depend
 
 Pikafish/src/*.nnue
+
+# 棋谱原书讲解：古谱着法为公有领域，但现代诠注（徐家亮/狼牙山人等）受版权保护。
+# 讲解覆盖层与原始 XQF 仅供本地学习使用，不纳入版本库/不再分发。
+frontend/public/data/xqp-annotations.json
+backend/scripts/xqp-source/

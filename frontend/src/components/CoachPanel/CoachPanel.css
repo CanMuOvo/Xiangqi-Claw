@@ -1,5 +1,5 @@
 .coach-panel {
-  background: linear-gradient(170deg, rgba(26, 33, 52, 0.9), rgba(16, 21, 34, 0.95));
+  background: var(--card-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 16px;
@@ -85,7 +85,7 @@
 
 .coach-msg.assistant .coach-msg-label {
   background: rgba(77, 157, 124, 0.16);
-  color: #7fc4a6;
+  color: var(--success);
 }
 
 .coach-msg-body {
@@ -123,12 +123,12 @@
 
 /* 走法红黑着色：中文记谱=红方，数字记谱=黑方 */
 .mv-red {
-  color: #e8837f;
+  color: var(--red-side);
   font-weight: 600;
 }
 
 .mv-black {
-  color: #8fb5e8;
+  color: var(--black-side);
   font-weight: 600;
 }
 
@@ -138,9 +138,9 @@
   padding: 5px 12px;
   margin-top: 2px;
   background: linear-gradient(135deg, rgba(77, 157, 124, 0.18), rgba(77, 157, 124, 0.06));
-  border: 1px solid rgba(77, 157, 124, 0.5);
+  border: 1px solid var(--success-border);
   border-radius: 8px;
-  color: #7fc4a6;
+  color: var(--success);
   font-size: calc(12px * var(--fs-scale));  font-weight: 600;
   cursor: pointer;
   transition: all 0.15s;
@@ -188,8 +188,8 @@
 
 .coach-send {
   padding: 9px 18px;
-  background: linear-gradient(135deg, var(--gold-3), var(--gold));
-  color: #171207;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
   border: none;
   border-radius: 9px;
   font-size: calc(14px * var(--fs-scale));  font-weight: 700;
@@ -204,6 +204,17 @@
 .coach-send:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+/* 加载中「发送」切换为「取消」：危险色次级按钮 */
+.coach-send.cancel {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+}
+.coach-send.cancel:hover {
+  background: rgba(214, 69, 65, 0.2);
+  border-color: var(--danger);
+  filter: none;
 }
 
 .coach-quick {
@@ -224,7 +235,7 @@
 }
 
 .coach-quick-btn:hover:not(:disabled) {
-  background: rgba(200, 164, 92, 0.1);
+  background: var(--gold-bg);
   border-color: rgba(200, 164, 92, 0.5);
   color: var(--gold-2);
 }

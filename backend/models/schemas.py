@@ -104,11 +104,18 @@ class PuzzleOut(BaseModel):
     description: str
 
 
+MAX_REVIEW_MOVES = 400
+
+
 class GameRecord(BaseModel):
     fen: str = STARTING_FEN
     moves: list[str] = Field(default_factory=list)
     red_player: str = ""
     black_player: str = ""
+    depth: int = Field(default=12, ge=6, le=16)
+    # 0=整局；>0=只复盘前 N 手（长局同步 MVP 的截断兜底）
+    max_moves: int = Field(default=0, ge=0, le=MAX_REVIEW_MOVES)
+    include_summary: bool = False
 
 
 class ReviewMove(BaseModel):
@@ -120,6 +127,8 @@ class ReviewMove(BaseModel):
     best_score_cp: int
     quality: str
     explanation: str
+    score_loss: int = 0
+    side: Side = Side.RED
 
 
 class GameReview(BaseModel):
@@ -127,3 +136,21 @@ class GameReview(BaseModel):
     summary: str
     red_accuracy: float
     black_accuracy: float
+    depth: int = 12
+    total_moves: int = 0
+
+
+class ReviewMoveStat(BaseModel):
+    """手动触发 AI 总结时提交的轻量逐手统计（来自复盘结果，不重跑引擎）。"""
+    move: str
+    quality: str
+    score_loss: int = 0
+    side: str = ""
+
+
+class ReviewSummaryRequest(BaseModel):
+    moves: list[ReviewMoveStat] = Field(default_factory=list)
+
+
+class ReviewSummaryResponse(BaseModel):
+    summary: str

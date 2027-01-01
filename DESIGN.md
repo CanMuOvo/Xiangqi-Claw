@@ -190,7 +190,7 @@
 | `routers/game.py` | 初始局面、走法解析 |
 | `routers/analysis.py` | 同步分析（multipv）、AI 教学（余额不足友好报错）、WS 实时分析（回传 fen + 中文） |
 | `routers/puzzle.py` | 残局接口 |
-| `routers/review.py` | 复盘接口（前端暂未接入） |
+| `routers/review.py` | 复盘接口（ReviewView 已接入；`/analyse` 逐手评分 + `/summary` 手动 AI 总结） |
 
 ---
 
@@ -264,7 +264,8 @@
 | POST | `/api/explain` | AI 教学解析（DeepSeek） | AI 教练 |
 | WS | `/ws/analysis` | 实时分析流（回传 fen + 中文记谱） | 分析面板 |
 | GET | `/api/puzzle/random`、`/{id}` | 残局题 | 残局练习 |
-| POST | `/api/review/analyse` | 整局复盘（后端已有） | 复盘（前端未接） |
+| POST | `/api/review/analyse` | 整局逐手复盘（`depth`/`max_moves`/`include_summary`） | 智能复盘 ReviewView |
+| POST | `/api/review/summary` | 复盘后手动触发 AI 总结（只交逐手统计，不重跑引擎） | 智能复盘 ReviewView |
 
 ---
 
@@ -309,7 +310,7 @@ cd frontend && npm install && npm run dev   # http://<IP>:5173，代理 /api /ws
 |---|---|---|---|
 | 1 | 无 OSI 许可证（仅声明"学习与个人使用"） | 不能放心二次分发/商用 | 作者补 LICENSE |
 | 2 | 分析面板只展示单条 PV | 多候选走法（multi-PV）后端支持但前端未接 | 前端 AnalysisPanel 扩展多线展示 |
-| 3 | 复盘（`/api/review`）后端有、前端未接 | 整局复盘不可用 | 前端接入复盘页（CSS 已预留） |
+| 3 | 复盘（`/api/review`）后端有、前端未接 | 已解决：ReviewView 全屏复盘（逐手评分/关键手跳转/手动 AI 总结） | 长局任务化复盘后续评估 |
 | 4 | 无开局库（Pikafish 构建无 book 选项） | 纯引擎开局偶有非人类招法 | 外部开局库方案（PolyGlot 兼容或自建） |
 | 5 | 文字输入自然语言兜底调用 LLM | 隐性 token 消耗 | 改为手动触发或关闭 |
 | 6 | AI 教练依赖 DeepSeek 余额 | 余额不足时不可用（已友好报错） | 用户充值；或缓存讲解 |
@@ -369,12 +370,12 @@ cd frontend && npm install && npm run dev   # http://<IP>:5173，代理 /api /ws
 ## 12. 待做功能（待用户按实际需求决定）
 
 ### 12.1 对局复盘（智能复盘）
-- **状态**：方案已定（2026-08-20），未实施
-- **目标**：对局结束后逐手引擎分析，输出关键漏招/更优招法/本手讲解/整局总结
-- **复用点**（核心零件已齐）：`_analyse_after_move` + `judge_score_loss`（走法判定）、`explain_engine_verdict`（讲解）、`generate_game_summary`（总结）、`/api/review` 路由骨架
-- **页面布局**：Tab「对局/复盘」切换；复盘视图 = 棋盘（点击关键手跳转对应局面）+ 复盘面板（关键手列表 + 本手讲解 + 整局总结）
-- **难点**：逐手分析耗时（40 手 × depth14 ≈ 40-80s）→ 方案：depth10 + 进度条/后台生成，或先只分析敏感手（吃子/将军/兑子）
-- **交互**：讲解/总结**手动触发**（省 token，遵循 LLM 手动触发原则）
+- **状态**：MVP 已实施（2026-12-29，N2）；方案详见 `docs/N2-智能复盘MVP-方案设计.md`
+- **入口**：工具栏「📊 复盘」+ 终局卡「复盘本局」；全屏 ReviewView（与棋谱库同级），复盘期间暂停主界面 WS 分析/浅层胜率/走棋提醒/电脑走棋，独占引擎
+- **已实现**：`baseFen + moveHistory` 逐手评分（N+1 次分析复用）、双方准确率、关键手列表（失误/漏招，可切全部）、点击关键手跳到该手之前的局面并以箭头显示最佳替代着法、本手点评（实战/最佳/质量/差分）、深度可选 8/12/16、`max_moves=120` 长局截断兜底、真实已用时 + 取消（AbortController）
+- **AI 总结手动触发**：`POST /api/review/summary` 只提交逐手统计（move/quality/score_loss/side），不重跑引擎；`include_summary` 默认 False
+- **复用**：Board 只读回放导航提取为 `useReplayBoard`（XqpView 共用）；`.review-*` 预留样式；`lib/review.ts` 纯逻辑带 node:test 覆盖
+- **后续**：长局任务化（后台队列 + 真实进度）、逐手 LLM 讲解（手动）、复盘结果存入学习档案（N4）
 
 ### 12.2 残局闯关
 - **状态**：后端 `/api/puzzle/random` + 前端 `PuzzleMode` 组件均已就绪，**仅缺入口**（对应用天天象棋「残局闯关/题库训练」）

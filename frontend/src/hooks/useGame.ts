@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   type Position,
+  type Side,
   type Square,
   STARTING_FEN,
   applyMove,
@@ -16,131 +17,207 @@ export interface MoveRecord {
   fen: string; // FEN after the move
 }
 
+export interface GameResult {
+  type: 'checkmate' | 'stalemate' | 'repetition' | 'external';
+  winner: Side | null;
+  gameOver: string;
+}
+
+/** 统一计算当前活动分支的终局；history 只能包含当前局面及之前的走法。 */
+export function getGameResult(
+  baseFen: string,
+  history: MoveRecord[],
+  position: Position,
+): GameResult | null {
+  const winner: Side = position.turn === 'w' ? 'b' : 'w';
+  if (isCheckmate(position)) {
+    return { type: 'checkmate', winner, gameOver: winner === 'w' ? '红方胜' : '黑方胜' };
+  }
+  if (isStalemate(position)) {
+    return { type: 'stalemate', winner, gameOver: winner === 'w' ? '红方胜' : '黑方胜' };
+  }
+
+  const target = toFen(position);
+  let occurrences = toFen(parseFen(baseFen)) === target ? 1 : 0;
+  for (const record of history) {
+    if (toFen(parseFen(record.fen)) === target) occurrences++;
+  }
+  if (occurrences >= 3) {
+    return { type: 'repetition', winner: null, gameOver: '和棋' };
+  }
+  return null;
+}
+
+/** 同一将军方只在自己的连续回合累计；对手的穿插回合不打断也不计数。 */
+export function wouldBeFifthLongCheck(
+  position: Position,
+  history: MoveRecord[],
+  from: Square,
+  to: Square,
+): boolean {
+  const next = applyMove(position, from, to);
+  if (!isInCheck(next)) return false;
+
+  const checkingSide = position.turn;
+  let consecutive = 1;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const historicPos = parseFen(history[i].fen);
+    const historicMover: Side = historicPos.turn === 'w' ? 'b' : 'w';
+    if (historicMover !== checkingSide) continue;
+    if (!isInCheck(historicPos)) break;
+    consecutive++;
+  }
+  return consecutive >= 5;
+}
+
+/** 在临时变量中完整校验并重放，调用方可在成功前不提交任何状态。 */
+export function replayMoves(baseFen: string, moves: string[]): {
+  position: Position;
+  history: MoveRecord[];
+} {
+  let position = parseFen(baseFen);
+  const history: MoveRecord[] = [];
+
+  for (let i = 0; i < moves.length; i++) {
+    const { from, to } = parseUciMove(moves[i]);
+    if (!isLegalMove(position, from, to)) {
+      throw new Error(`棋谱第 ${i + 1} 手不是合法走法: ${moves[i]}`);
+    }
+    position = applyMove(position, from, to);
+    history.push({ uci: moves[i], fen: toFen(position) });
+  }
+
+  return { position, history };
+}
+
 export function useGame(defaultFen: string = STARTING_FEN) {
   const [baseFen, setBaseFen] = useState(defaultFen);
   const [position, setPosition] = useState<Position>(() => parseFen(defaultFen));
   const [moveHistory, setMoveHistory] = useState<MoveRecord[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
-  const [gameOver, setGameOver] = useState<string | null>(null);
+  const [gameResult, setGameResult] = useState<GameResult | null>(() =>
+    getGameResult(defaultFen, [], parseFen(defaultFen)),
+  );
+  const gameOver = gameResult?.gameOver ?? null;
 
   const currentFen = useCallback(() => toFen(position), [position]);
 
-  const legalMoves = useCallback(() => getLegalMovesUci(position), [position]);
-
-  // 长将判定：走 (from,to) 若将军且已是连续第 5 次将军 → 该着法不允许（中国象棋禁长将）
+  // 第 5 次连续将军禁走；回看历史时只统计当前活动分支。
   const isFifthLongCheck = useCallback(
     (from: Square, to: Square): boolean => {
       if (gameOver) return false;
-      const newPos = applyMove(position, from, to);
-      if (!newPos || !isInCheck(newPos)) return false; // 这步不将军
-      let consecutive = 1; // 含这步
-      for (let i = moveHistory.length - 1; i >= 0; i--) {
-        if (isInCheck(parseFen(moveHistory[i].fen))) {
-          consecutive++;
-        } else {
-          break;
-        }
-      }
-      return consecutive >= 5;
+      return wouldBeFifthLongCheck(
+        position,
+        moveHistory.slice(0, currentIndex + 1),
+        from,
+        to,
+      );
     },
-    [position, moveHistory, gameOver],
+    [position, moveHistory, currentIndex, gameOver],
   );
 
+  const legalMoves = useCallback(() => {
+    if (gameOver) return [];
+    return getLegalMovesUci(position).filter((uci) => {
+      const { from, to } = parseUciMove(uci);
+      return !isFifthLongCheck(from, to);
+    });
+  }, [position, gameOver, isFifthLongCheck]);
+
   const legalTargets = useCallback(
-    (sq: Square) => getLegalTargets(position, sq).filter((t) => !isFifthLongCheck(sq, t)),
-    [position, isFifthLongCheck],
+    (sq: Square) => {
+      if (gameOver) return [];
+      return getLegalTargets(position, sq).filter((to) => !isFifthLongCheck(sq, to));
+    },
+    [position, gameOver, isFifthLongCheck],
   );
 
   const tryMove = useCallback(
     (from: Square, to: Square): boolean => {
       if (gameOver) return false;
       if (!isLegalMove(position, from, to)) return false;
-      if (isFifthLongCheck(from, to)) return false; // 第 5 次连续长将：不允许
+      if (isFifthLongCheck(from, to)) return false;
 
       const newPos = applyMove(position, from, to);
       const move = uciMove(from, to);
       const fen = toFen(newPos);
-
       const newHistory = [...moveHistory.slice(0, currentIndex + 1), { uci: move, fen }];
+      const result = getGameResult(baseFen, newHistory, newPos);
+
       setPosition(newPos);
       setMoveHistory(newHistory);
       setCurrentIndex(newHistory.length - 1);
-
-      // 中国象棋：将死或困毙（无合法走法）均为判负，不是和棋
-      if (isCheckmate(newPos) || isStalemate(newPos)) {
-        setGameOver(newPos.turn === 'w' ? '黑方胜' : '红方胜');
-      }
-
+      setGameResult(result);
       return true;
     },
-    [position, moveHistory, currentIndex, gameOver, isFifthLongCheck],
+    [position, moveHistory, currentIndex, baseFen, gameOver, isFifthLongCheck],
   );
 
   const tryMoveUci = useCallback(
     (uci: string): boolean => {
-      const { from, to } = parseUciMove(uci);
-      return tryMove(from, to);
+      try {
+        const { from, to } = parseUciMove(uci);
+        return tryMove(from, to);
+      } catch {
+        return false;
+      }
     },
     [tryMove],
   );
 
   const goToMove = useCallback(
     (index: number) => {
-      if (index < -1 || index >= moveHistory.length) return;
+      if (!Number.isInteger(index) || index < -1 || index >= moveHistory.length) return;
       const newPos = index === -1 ? parseFen(baseFen) : parseFen(moveHistory[index].fen);
+      const activeHistory = moveHistory.slice(0, index + 1);
+      const result = getGameResult(baseFen, activeHistory, newPos);
       setPosition(newPos);
       setCurrentIndex(index);
-      // 回退/前进到历史局面时重算终局状态：将死/困毙（判负）保留结果，正常局面解除限制
-      if (isCheckmate(newPos) || isStalemate(newPos)) {
-        setGameOver(newPos.turn === 'w' ? '黑方胜' : '红方胜');
-      } else {
-        setGameOver(null);
-      }
+      setGameResult(result);
     },
     [moveHistory, baseFen],
   );
 
   const reset = useCallback(
     (fen?: string) => {
-      const f = fen || defaultFen;
+      const f = fen === undefined ? defaultFen : fen;
+      const newPos = parseFen(f);
+      const result = getGameResult(f, [], newPos);
       setBaseFen(f);
-      setPosition(parseFen(f));
+      setPosition(newPos);
       setMoveHistory([]);
       setCurrentIndex(-1);
-      setGameOver(null);
+      setGameResult(result);
     },
     [defaultFen],
   );
 
   const endGame = useCallback((reason: string) => {
-    setGameOver(reason);
+    const winner: Side | null = reason.includes('红方胜')
+      ? 'w'
+      : reason.includes('黑方胜')
+        ? 'b'
+        : null;
+    setGameResult({ type: 'external', winner, gameOver: reason });
   }, []);
 
   const loadMoves = useCallback(
     (moves: string[], startFen?: string, targetIndex?: number) => {
-      const fen = startFen || baseFen;
-      let pos = parseFen(fen);
-      const history: MoveRecord[] = [];
-
-      for (const m of moves) {
-        const { from, to } = parseUciMove(m);
-        pos = applyMove(pos, from, to);
-        history.push({ uci: m, fen: toFen(pos) });
-      }
-
-      // 目标位置：缺省为最新；指定时精确恢复（含回看中间的局面）
-      const idx = targetIndex === undefined ? history.length - 1 : Math.min(targetIndex, history.length - 1);
-      let targetPos = parseFen(fen);
-      for (let i = 0; i <= idx; i++) {
-        const { from, to } = parseUciMove(history[i].uci);
-        targetPos = applyMove(targetPos, from, to);
-      }
+      const fen = startFen === undefined ? baseFen : startFen;
+      const startPos = parseFen(fen);
+      // 全部走法先重放成功，以下状态提交才会执行；失败不会留下半份棋谱。
+      const { history } = replayMoves(fen, moves);
+      const requestedIndex = targetIndex === undefined ? history.length - 1 : targetIndex;
+      if (!Number.isInteger(requestedIndex)) throw new Error('棋谱目标索引必须为整数');
+      const idx = Math.max(-1, Math.min(requestedIndex, history.length - 1));
+      const targetPos = idx === -1 ? startPos : parseFen(history[idx].fen);
+      const result = getGameResult(fen, history.slice(0, idx + 1), targetPos);
 
       setBaseFen(fen);
       setPosition(targetPos);
       setMoveHistory(history);
       setCurrentIndex(idx);
-      setGameOver(null);
+      setGameResult(result);
     },
     [baseFen],
   );
@@ -151,6 +228,7 @@ export function useGame(defaultFen: string = STARTING_FEN) {
     moveHistory,
     currentIndex,
     gameOver,
+    gameResult,
     legalMoves,
     legalTargets,
     tryMove,

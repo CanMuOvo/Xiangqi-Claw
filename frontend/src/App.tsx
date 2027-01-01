@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Board } from './components/Board';
 import { AnalysisPanel } from './components/AnalysisPanel';
 import { CoachPanel } from './components/CoachPanel';
+import type { CoachMessage } from './components/CoachPanel/CoachPanel';
 import { MoveHistory } from './components/MoveHistory';
 import { BoardEditor } from './components/BoardEditor';
 import { VsComputerDialog } from './components/VsComputerDialog';
@@ -9,13 +10,15 @@ import type { VsSide } from './components/VsComputerDialog';
 import { BoardEffect } from './components/BoardEffect';
 import { BoardThemeDialog } from './components/BoardThemeDialog';
 import { XqpView, type ExportBook } from './components/XqpView';
+import { ReviewView } from './components/ReviewView';
 import { BOARD_THEMES } from './lib/boardThemes';
 import { useGame } from './hooks/useGame';
 import { useEngine, type ShallowScore } from './hooks/useEngine';
-import { applyMove, parseUciMove, toFen } from './lib/fen';
+import { applyMove, parseUciMove, toFen, uciMove } from './lib/fen';
 import type { Position, Square } from './lib/fen';
 import { uciToChineseNotation } from './lib/notation';
 import { isCheckmate, isInCheck, isStalemate } from './lib/xiangqi';
+import { evaluateMoveQuality, type MoveCheckKind } from './lib/moveCheck';
 import { terminalRates, winRates } from './lib/winrate';
 import { WinRateBar } from './components/WinRateBar';
 import './App.css';
@@ -90,20 +93,50 @@ interface SavedGameState {
 export default function App() {
   const game = useGame();
   const engine = useEngine();
+  const currentFen = game.currentFen();
+  const currentTurn = game.position.turn;
+  const currentGameOver = game.gameOver;
+  const engineConnected = engine.connected;
+  const analysePosition = engine.analyse;
+  const analyseShallow = engine.analyseShallow;
 
   const [lastMove, setLastMove] = useState<{ from: Square; to: Square } | null>(null);
   const [bestMoveArrow, setBestMoveArrow] = useState<{ from: Square; to: Square } | null>(null);
+  const [previewArrow, setPreviewArrow] = useState<{ fen: string; from: Square; to: Square } | null>(null);
   const [showAnalysis, setShowAnalysis] = useState(true);
   // 实时胜率栏的独立开关
   const [showRates, setShowRates] = useState(true);
   // 棋盘样式
-  const [boardThemeId, setBoardThemeId] = useState(
-    () => localStorage.getItem('boardTheme') || 'classic',
-  );
+  const [boardThemeId, setBoardThemeId] = useState(() => {
+    try {
+      return localStorage.getItem('boardTheme') || 'classic';
+    } catch {
+      return 'classic';
+    }
+  });
   const [styleOpen, setStyleOpen] = useState(false);
+  // 低频设置（编辑局面/棋盘样式/翻转棋盘）默认折叠，展开状态本地记忆
+  const [moreOpen, setMoreOpen] = useState(() => {
+    try {
+      return localStorage.getItem('xiangqi-claw-more-open') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('xiangqi-claw-more-open', moreOpen ? '1' : '0');
+    } catch {
+      // 存储不可用时仅保持本次会话
+    }
+  }, [moreOpen]);
   const boardTheme = BOARD_THEMES.find((t) => t.id === boardThemeId) ?? BOARD_THEMES[0];
   useEffect(() => {
-    localStorage.setItem('boardTheme', boardThemeId);
+    try {
+      localStorage.setItem('boardTheme', boardThemeId);
+    } catch {
+      // 存储不可用时保留当前会话主题
+    }
   }, [boardThemeId]);
   const [flipped, setFlipped] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -122,18 +155,26 @@ export default function App() {
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
   // 走棋提醒：每步与最优解差距超阈值时提示（学习辅助）
   const [moveCheck, setMoveCheck] = useState(false);
-  // 走棋质量提示（漏招 / 好棋 / 妙手）：与走棋记录徽章同源，共用一套卡片样式
+  // 走棋质量提示（最佳/好棋/欠妥/失误/漏招）：与走棋记录徽章同源，共用一套卡片样式
   const [moveCheckMsg, setMoveCheckMsg] = useState<{
-    kind: 'blunder' | 'good' | 'great';
+    kind: MoveCheckKind;
     text: string;
   } | null>(null);
-  const bestRef = useRef<{ fen: string; turn: 'w' | 'b'; score: number } | null>(null);
+  const bestRef = useRef<{
+    fen: string;
+    turn: 'w' | 'b';
+    score: number;
+    bestMove: string | null;
+  } | null>(null);
   const moveCheckTimerRef = useRef<number | null>(null);
   const [mobileTab, setMobileTab] = useState<'menu' | 'coach' | 'analysis' | 'history'>('menu');
   // 桌面端强制单栏布局（所有功能栏纵向堆叠，相当于窗口 <700px 的布局）
   const [stackView, setStackView] = useState(false);
   // 棋谱库全屏界面（参考编辑局面的独立页面）
   const [xqpOpen, setXqpOpen] = useState(false);
+  // 智能复盘全屏界面：逐手评分当前对局，复盘期间暂停一切引擎分析
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const reviewMoves = useMemo(() => game.moveHistory.map((m) => m.uci), [game.moveHistory]);
   // 终局卡：落子动画 + 绝杀/困毙特效（约 1200ms）全部结束后再弹出
   const [showGameOver, setShowGameOver] = useState(false);
   useEffect(() => {
@@ -167,49 +208,65 @@ export default function App() {
   gameRef.current = game;
   const autoPlayStepRef = useRef<() => void>(() => {});
   const autoPlayTimerRef = useRef<number | null>(null);
+  const autoPlayTaskRef = useRef(0);
+  const autoPlayControllerRef = useRef<AbortController | null>(null);
+  const positionEpochRef = useRef(0);
+  const computerTaskRef = useRef(0);
+  const moveCheckRequestRef = useRef(0);
+  const moveCheckToastTimerRef = useRef<number | null>(null);
+  const historyTimerRef = useRef<number | null>(null);
+  const replayActiveRef = useRef(false);
 
-  // 自动推演一步：引擎分析当前局面 → 走最佳 → 递归下一步
   const autoPlayStep = () => {
+    const task = autoPlayTaskRef.current;
     if (autoPlayStopRef.current) return;
     const g = gameRef.current;
-    if (g.gameOver) {
+    if (g.gameOver || autoPlayStepsRef.current >= 60) {
       setAutoPlay(false);
       return;
     }
-    if (autoPlayStepsRef.current >= 60) {
-      setAutoPlay(false); // 步数上限防死循环
-      return;
-    }
     autoPlayStepsRef.current += 1;
+    const fen = g.currentFen();
+    const controller = new AbortController();
+    autoPlayControllerRef.current = controller;
     fetch('/api/analysis', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fen: g.currentFen(), depth: 14, multipv: 1 }),
+      body: JSON.stringify({ fen, depth: 14, multipv: 1 }),
+      signal: controller.signal,
     })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('analysis failed');
+        return r.json();
+      })
       .then((data: { best_move?: string }) => {
-        if (autoPlayStopRef.current) return;
+        if (autoPlayStopRef.current || task !== autoPlayTaskRef.current) return;
+        if (gameRef.current.currentFen() !== fen) return;
         const best = data.best_move;
         if (!best || !/^[a-i][0-9][a-i][0-9]$/.test(best)) {
           setAutoPlay(false);
           return;
         }
         const mv = parseUciMove(best);
-        const ok = handleBoardMoveRef.current?.(mv.from, mv.to);
-        if (!ok) {
+        if (!handleBoardMoveRef.current?.(mv.from, mv.to)) {
           setAutoPlay(false);
           return;
         }
-        // 等待走子动画完成后进入下一步（间隔放缓，留出思考时间）
-        autoPlayTimerRef.current = window.setTimeout(() => autoPlayStepRef.current(), 1400);
+        autoPlayTimerRef.current = window.setTimeout(() => {
+          if (task === autoPlayTaskRef.current) autoPlayStepRef.current();
+        }, 1400);
       })
-      .catch(() => setAutoPlay(false));
+      .catch(() => {
+        if (task === autoPlayTaskRef.current) setAutoPlay(false);
+      });
   };
   autoPlayStepRef.current = autoPlayStep;
 
   const startAutoPlay = () => {
     if (!sandbox) return;
     stopDemo();
+    stopAutoPlay();
+    autoPlayTaskRef.current += 1;
     autoPlayStopRef.current = false;
     autoPlayStepsRef.current = 0;
     setAutoPlay(true);
@@ -217,7 +274,10 @@ export default function App() {
   };
 
   const stopAutoPlay = () => {
+    autoPlayTaskRef.current += 1;
     autoPlayStopRef.current = true;
+    autoPlayControllerRef.current?.abort();
+    autoPlayControllerRef.current = null;
     if (autoPlayTimerRef.current !== null) {
       window.clearTimeout(autoPlayTimerRef.current);
       autoPlayTimerRef.current = null;
@@ -233,8 +293,24 @@ export default function App() {
     animBusyRef.current = v;
     setAnimBusy(v);
   }, []);
-  // 新开局计数器：变化时重挂载 CoachPanel 清空对话
-  const [newGameNonce, setNewGameNonce] = useState(0);
+  const [coachMessages, setCoachMessages] = useState<CoachMessage[]>([]);
+  const [coachInput, setCoachInput] = useState('');
+  const [coachNonce, setCoachNonce] = useState(0);
+  const handleAnimDone = useCallback(() => {
+    if (!replayActiveRef.current) setAnimBusyNow(false);
+  }, [setAnimBusyNow]);
+  const handlePreviewMove = useCallback((move: string | null) => {
+    if (!move || !/^[a-i][0-9][a-i][0-9]$/.test(move)) {
+      setPreviewArrow(null);
+      return;
+    }
+    setPreviewArrow({ ...parseUciMove(move), fen: currentFen });
+  }, [currentFen]);
+  // 分析失败重试：清防抖缓存后重新分析当前局面（不依赖局面变化触发）
+  const handleAnalysisRetry = useCallback(() => {
+    prevFenRef.current = currentFen;
+    analysePosition(currentFen);
+  }, [currentFen, analysePosition]);
   // 棋盘中央特效（战术事件：吃子/将军/绝杀；走棋质量提示走 .move-check-toast 卡片）
   const [boardEffect, setBoardEffect] = useState<{
     text: string;
@@ -243,8 +319,8 @@ export default function App() {
   } | null>(null);
   const effectKeyRef = useRef(0);
   const effectTimerRef = useRef<number | null>(null);
-  // 走棋质量徽章：按走棋记录的下标记「好棋/妙手」（人机对战 + 走棋提醒开启时才记录）
-  const [goodMoves, setGoodMoves] = useState<Record<number, 'good' | 'great'>>({});
+  // 走棋质量徽章：按走棋记录的下标记「最佳/好棋」（走棋提醒开启时记录）
+  const [goodMoves, setGoodMoves] = useState<Record<number, 'best' | 'good'>>({});
   const computerBusy = useRef(false);
   const computerSideRef = useRef(computerSide);
   const positionRef = useRef(game.position);
@@ -265,31 +341,34 @@ export default function App() {
   // 实时胜率的独立数据源：引擎分析关闭时，仅当胜率栏开启才发浅层分析（depth 6）
   const shallowFenRef = useRef('');
   useEffect(() => {
-    if (editing || game.gameOver) return;
+    if (editing || xqpOpen || reviewOpen || currentGameOver) return;
     if (demoMoves) return; // 沙盘自动演示中暂停浅层分析
-    if (showAnalysis) return; // 主分析（depth 18）已覆盖浅层数据
+    if (showAnalysis) {
+      shallowFenRef.current = '';
+      return;
+    }
     if (!showRates) return;
     const side = computerSideRef.current;
-    if (side && game.position.turn === side) return; // 电脑回合不做
-    if (!engine.connected) return;
-    const fen = game.currentFen();
+    if (side && currentTurn === side) return; // 电脑回合不做
+    if (!engineConnected) return;
+    const fen = currentFen;
     // 防抖 400ms：快速回退时只分析最新局面
     const timer = window.setTimeout(() => {
       if (fen !== shallowFenRef.current) {
-        engine.analyseShallow(fen);
+        analyseShallow(fen);
         shallowFenRef.current = fen;
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [editing, game.gameOver, showAnalysis, showRates, game.position, engine.connected, demoMoves]);
+  }, [editing, xqpOpen, reviewOpen, currentGameOver, currentTurn, showAnalysis, showRates, currentFen, engineConnected, analyseShallow, demoMoves]);
 
   // 走棋提醒：玩家回合开始时缓存最优解（供走棋后对比；500ms 防抖避免频繁触发）
   useEffect(() => {
-    if (!moveCheck || editing || game.gameOver || sandbox) return;
+    if (!moveCheck || editing || reviewOpen || currentGameOver || sandbox) return;
     const side = computerSideRef.current;
-    if (side && game.position.turn === side) return; // 电脑回合不缓存
-    const fen = game.currentFen();
-    const turn = game.position.turn;
+    if (side && currentTurn === side) return; // 电脑回合不缓存
+    const fen = currentFen;
+    const turn = currentTurn;
     const timer = window.setTimeout(() => {
       fetch('/api/analysis', {
         method: 'POST',
@@ -303,12 +382,13 @@ export default function App() {
             fen,
             turn,
             score: d.lines[0].score_cp ?? 0,
+            bestMove: typeof d.best_move === 'string' ? d.best_move : null,
           };
         })
         .catch(() => {});
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [moveCheck, editing, game.gameOver, sandbox, game.position, engine.connected]);
+  }, [moveCheck, editing, reviewOpen, currentGameOver, sandbox, currentTurn, currentFen, engineConnected]);
 
   // 走棋后检测吃子/将军/绝杀，触发棋盘特效（绝杀 > 将军 > 吃子）
   const triggerMoveEffects = useCallback(
@@ -341,12 +421,12 @@ export default function App() {
       const raw = localStorage.getItem(SAVE_KEY);
       if (raw) {
         const s = JSON.parse(raw) as SavedGameState;
-        if (s.moves && s.moves.length > 0) {
+        if (Array.isArray(s.moves) && typeof s.startFen === 'string') {
           game.loadMoves(s.moves, s.startFen);
         }
-        setComputerSide(s.computerSide ?? null);
-        setDifficulty(s.difficulty ?? 'master');
-        setFlipped(s.flipped ?? false);
+        setComputerSide(s.computerSide === 'w' || s.computerSide === 'b' ? s.computerSide : null);
+        setDifficulty(s.difficulty && Object.prototype.hasOwnProperty.call(DIFFICULTY_CONFIG, s.difficulty) ? s.difficulty : 'master');
+        setFlipped(s.flipped === true);
       }
     } catch {
       // 存档损坏则忽略
@@ -357,12 +437,8 @@ export default function App() {
 
   // 每走一步自动存档（恢复完成前不写，避免覆盖存档）
   useEffect(() => {
-    if (!restored) return;
+    if (!restored || sandbox || demoMoves) return;
     try {
-      if (game.moveHistory.length === 0) {
-        localStorage.removeItem(SAVE_KEY);
-        return;
-      }
       const s: SavedGameState = {
         moves: game.moveHistory.map((m) => m.uci),
         startFen: game.baseFen,
@@ -374,7 +450,7 @@ export default function App() {
     } catch {
       // localStorage 不可用时忽略
     }
-  }, [restored, game.moveHistory, game.baseFen, computerSide, difficulty, flipped]);
+  }, [restored, game.moveHistory, game.baseFen, computerSide, difficulty, flipped, sandbox, demoMoves]);
 
   const playerAtBottom: 'w' | 'b' = flipped ? 'b' : 'w';
   // 沙盘起点索引：上一步最多回退到沙盘开始，不能退回实际对局历史
@@ -383,25 +459,30 @@ export default function App() {
   useEffect(() => {
     if (engine.connected) {
       prevFenRef.current = '';
+      shallowFenRef.current = '';
     }
   }, [engine.connected]);
 
   useEffect(() => {
-    if (editing || game.gameOver) return;
+    if (editing || xqpOpen || reviewOpen || currentGameOver) return;
     if (demoMoves) return; // 沙盘自动演示中暂停引擎分析
+    if (!showAnalysis) {
+      prevFenRef.current = '';
+      return;
+    }
+    if (!engineConnected) return;
     // 电脑回合不做分析；沙盘模式下双方都由玩家控制，红黑都分析
-    if (!sandbox && computerSide && game.position.turn === computerSide) return;
-    if (!showAnalysis || !engine.connected) return;
-    const fen = game.currentFen();
+    if (!sandbox && computerSide && currentTurn === computerSide) return;
+    const fen = currentFen;
     // 防抖 400ms：快速回退/走棋时只分析停稳后的最新局面，避免引擎排队卡死
     const timer = window.setTimeout(() => {
       if (fen !== prevFenRef.current) {
-        engine.analyse(fen);
+        analysePosition(fen);
         prevFenRef.current = fen;
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [game.position, game.gameOver, showAnalysis, engine.connected, editing, computerSide, demoMoves]);
+  }, [currentFen, currentTurn, currentGameOver, showAnalysis, engineConnected, analysePosition, editing, xqpOpen, reviewOpen, computerSide, sandbox, demoMoves]);
 
   useEffect(() => {
     const res = engine.result;
@@ -413,28 +494,28 @@ export default function App() {
   }, [engine.result, game.position, demoMoves]);
 
   useEffect(() => {
-    if (editing) return;
-    if (sandbox) return; // 沙盘推演：电脑不自动走棋
+    if (editing || sandbox || xqpOpen || reviewOpen) return;
     const side = computerSideRef.current;
     if (!side || game.gameOver) return;
-    // 走棋记录回看/跳转不触发电脑走棋：只在最新局面轮到电脑时才走
-    // （否则点击某一步跳到电脑回合，电脑会立即走棋并截断之后的记录）
     if (game.currentIndex !== game.moveHistory.length - 1) return;
-    if (game.position.turn !== side) return;
-    if (animBusyRef.current) return; // 等上一方走子动画播完再走
-    if (computerBusy.current) return;
+    if (game.position.turn !== side || animBusyRef.current || computerBusy.current) return;
     if (computerRetry >= 3) {
       setComputerError('电脑走棋失败，请手动走一步或点「新局」重试');
       return;
     }
 
-    // 电脑走棋立即响应（回退时的重复请求由 computerBusy 保护 + 返回时局面校验放弃）
-    computerBusy.current = true;
-    setComputerThinking(true);
+    const task = ++computerTaskRef.current;
+    const epoch = positionEpochRef.current;
     const fen = toFen(positionRef.current);
     const conf = DIFFICULTY_CONFIG[difficulty];
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    let delay: number | null = null;
+    const valid = () => task === computerTaskRef.current
+      && epoch === positionEpochRef.current
+      && fen === toFen(positionRef.current);
+    computerBusy.current = true;
+    setComputerThinking(true);
+    const timer = window.setTimeout(() => controller.abort(), 15000);
 
     fetch('/api/analysis', {
       method: 'POST',
@@ -442,29 +523,23 @@ export default function App() {
       body: JSON.stringify({ fen, depth: conf.depth, multipv: conf.multipv }),
       signal: controller.signal,
     })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('analysis failed');
+        return r.json();
+      })
       .then((data) => {
-        // 电脑策略：不走会导致「重复局面第 3 次出现」的走法（循环连将/长将僵局），
-        // 从其余候选里选——避免电脑认为连将最优就一直下将军导致棋局无法进行
-        const leadsToRepeatDraw = (move: string): boolean => {
-          const { from, to } = parseUciMove(move);
-          const next = applyMove(positionRef.current, from, to);
-          const fenAfter = toFen(next);
-          // 该局面在走棋记录中已出现 >=2 次，再走就是第 3 次 → 判和
-          return game.moveHistory.filter((h) => h.fen === fenAfter).length >= 2;
-        };
-        let best = pickMove(data, difficulty, leadsToRepeatDraw);
+        if (!valid()) return;
+        let best = pickMove(data, difficulty);
         if (best && !/^[a-i][0-9][a-i][0-9]$/.test(best)) best = undefined;
-        // 像人类一样：思考完成后停顿一下再落子
-        setTimeout(() => {
+        delay = window.setTimeout(() => {
+          if (!valid()) return;
           setComputerThinking(false);
-          if (toFen(positionRef.current) !== fen) return; // 停顿期间局面已变，放弃
+          const current = gameRef.current;
           const before = positionRef.current;
-          if (best && !game.tryMoveUci(best)) {
-            // 引擎走法被前端规则判为非法时，从前端合法走法里随机挑一步兜底，保证不卡死
-            const fallback = game.legalMoves();
+          if (best && !current.tryMoveUci(best)) {
+            const fallback = current.legalMoves();
             best = fallback.length > 0 ? fallback[Math.floor(Math.random() * fallback.length)] : undefined;
-            if (best) game.tryMoveUci(best);
+            if (best) current.tryMoveUci(best);
           }
           if (best) {
             const mv = parseUciMove(best);
@@ -474,32 +549,43 @@ export default function App() {
             setLastMove(mv);
             return;
           }
-          // 无棋可走 → 终局（将死/困毙），按规则判无棋方负
-          if (game.legalMoves().length === 0) {
-            game.endGame(game.position.turn === 'w' ? '黑方胜' : '红方胜');
+          if (current.legalMoves().length === 0) {
+            current.endGame(current.position.turn === 'w' ? '黑方胜' : '红方胜');
             setComputerRetry(0);
             setComputerError(null);
-            return;
+          } else {
+            setComputerRetry((n) => Math.min(3, n + 1));
           }
-          if (computerRetry < 3) setComputerRetry((n) => n + 1);
         }, 600);
       })
       .catch(() => {
+        if (!valid()) return;
         setComputerThinking(false);
-        // 请求失败时若也是无棋可走，同样按终局处理
-        if (game.legalMoves().length === 0) {
-          game.endGame(game.position.turn === 'w' ? '黑方胜' : '红方胜');
+        const current = gameRef.current;
+        if (current.legalMoves().length === 0) {
+          current.endGame(current.position.turn === 'w' ? '黑方胜' : '红方胜');
           setComputerRetry(0);
           setComputerError(null);
-          return;
+        } else {
+          setComputerRetry((n) => Math.min(3, n + 1));
         }
-        if (computerRetry < 3) setComputerRetry((n) => n + 1);
       })
       .finally(() => {
-        clearTimeout(timer);
-        computerBusy.current = false;
+        window.clearTimeout(timer);
+        if (task === computerTaskRef.current) computerBusy.current = false;
       });
-  }, [editing, computerSide, difficulty, computerRetry, game.position, game.gameOver, animBusy, triggerMoveEffects]);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      if (delay !== null) window.clearTimeout(delay);
+      if (task === computerTaskRef.current) {
+        computerTaskRef.current += 1;
+        computerBusy.current = false;
+        setComputerThinking(false);
+      }
+    };
+  }, [editing, sandbox, xqpOpen, reviewOpen, computerSide, difficulty, computerRetry, game.position, game.currentIndex, game.moveHistory.length, game.gameOver, animBusy, triggerMoveEffects]);
 
   const handleBoardMove = useCallback(
     (from: Square, to: Square): boolean => {
@@ -508,11 +594,14 @@ export default function App() {
       const moveIndex = game.currentIndex + 1;
       const ok = game.tryMove(from, to);
       if (ok) {
-        // 新走棋截断了该下标之后的历史：清掉那些手的好棋/妙手徽章
+        positionEpochRef.current += 1;
+        setComputerRetry(0);
+        setComputerError(null);
+        // 新走棋截断了该下标之后的历史：清掉那些手的质量徽章
         setGoodMoves((prev) => {
           const keys = Object.keys(prev);
           if (keys.length === 0) return prev;
-          const next: Record<number, 'good' | 'great'> = {};
+          const next: Record<number, 'best' | 'good'> = {};
           let changed = false;
           for (const k of keys) {
             const idx = Number(k);
@@ -525,57 +614,89 @@ export default function App() {
         triggerMoveEffects(before, from, to);
         setLastMove({ from, to });
         setBestMoveArrow(null);
-        // 走棋提醒：走棋后延迟分析该步质量，与最优解差距 >150 分时提示（沙盘推演不检测）
+        setPreviewArrow(null);
+        // 新走棋立即收起上一手的质量提示并作废仍在途的检查
+        setMoveCheckMsg(null);
+        moveCheckRequestRef.current += 1;
+        // 走棋提醒：走棋后延迟分析该步质量（沙盘推演不检测）
+        // 判定口径与智能复盘一致（与首选一致或 ≤15 分噪声=最佳 / ≤60 好棋 / ≤150 欠妥 / ≤300 失误 / >300 漏招），
+        // 走出引擎首选直接判「最佳着法」（不再比较两次搜索的噪声分差），
+        // 绝杀/困毙/强制杀棋单独识别，避免显示几万分的“分差”。
         if (moveCheck && !sandbox) {
           const fenBefore = toFen(before);
-          const fenAfter = toFen(applyMove(before, from, to));
+          const afterPos = applyMove(before, from, to);
+          const fenAfter = toFen(afterPos);
+          const playedUci = uciMove(from, to);
           const moverSide = before.turn;
+          const terminal = isCheckmate(afterPos) ? '绝杀' : isStalemate(afterPos) ? '困毙' : null;
           const cached = bestRef.current;
+          const request = ++moveCheckRequestRef.current;
+          const epoch = positionEpochRef.current;
+          // 新的走棋/回退/重开都会作废旧结果：request 随每次检查递增，epoch 随局面跳转递增
+          const currentRequest = () => request === moveCheckRequestRef.current
+            && epoch === positionEpochRef.current;
+          if (moveCheckTimerRef.current !== null) window.clearTimeout(moveCheckTimerRef.current);
           moveCheckTimerRef.current = window.setTimeout(() => {
             void (async () => {
               try {
-                // 最优解：缓存命中（同局面同走棋方）直接用，否则现场分析
-                let bestScore: number | null =
-                  cached && cached.fen === fenBefore && cached.turn === moverSide ? cached.score : null;
-                if (bestScore === null) {
+                let bestScore: number | null = null;
+                let bestMove: string | null = null;
+                if (!terminal && cached && cached.fen === fenBefore && cached.turn === moverSide) {
+                  bestScore = cached.score;
+                  bestMove = cached.bestMove;
+                }
+                if (!terminal && bestScore === null) {
                   const bRes = await fetch('/api/analysis', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ fen: fenBefore, depth: 10, multipv: 1 }),
                   }).then((r) => r.json());
-                  if (bRes?.lines?.[0]?.score_cp === undefined) return; // 分析失败，跳过本次检测
+                  if (!currentRequest() || bRes?.lines?.[0]?.score_cp === undefined) return;
                   bestScore = bRes.lines[0].score_cp;
+                  bestMove = typeof bRes.best_move === 'string' ? bRes.best_move : null;
                 }
-                const aRes = await fetch('/api/analysis', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ fen: fenAfter, depth: 10, multipv: 1 }),
-                }).then((r) => r.json());
-                const afterCp = aRes?.lines?.[0]?.score_cp;
-                if (afterCp === undefined) return; // 分析失败，跳过本次检测
-                const myScore = -afterCp; // 走棋方视角（走棋后轮到对方）
-                const gap = (bestScore as number) - myScore;
-                // 漏招与好棋共用同一张提示卡（位置/尺寸/时长一致，仅配色与图标不同）
-                if (gap > 150) {
-                  const verdict = gap > 300 ? '大漏招' : '漏招';
-                  setMoveCheckMsg({ kind: 'blunder', text: `⚠️ ${verdict}！与最佳相差 ${gap} 分` });
-                  window.setTimeout(() => setMoveCheckMsg(null), 1600);
-                } else if (computerSideRef.current && gap <= 10) {
-                  // 好棋激励（仅人机对战，阈值取紧以免每步都弹）：
-                  // gap ≤ 10 分 → 好棋；gap ≤ -30 分（比引擎首选的评估更优）→ 妙手
-                  const tier: 'good' | 'great' = gap <= -30 ? 'great' : 'good';
-                  setGoodMoves((prev) => ({ ...prev, [moveIndex]: tier }));
-                  setMoveCheckMsg({
-                    kind: tier,
-                    text:
-                      tier === 'great'
-                        ? `✨ 妙手！比引擎首选更优 ${-gap} 分`
-                        : `👍 好棋！与最佳仅差 ${gap} 分`,
-                  });
-                  window.setTimeout(() => setMoveCheckMsg(null), 1600);
+                const uciOk = (m: string | null): m is string => Boolean(m && /^[a-i][0-9][a-i][0-9]$/.test(m));
+                const isBestMove = !terminal && uciOk(bestMove) && bestMove === playedUci;
+                let afterCp: number | null = null;
+                // 已是引擎首选：直接判最佳，不再做走后分析（省一次引擎搜索）
+                if (!terminal && !isBestMove) {
+                  const aRes = await fetch('/api/analysis', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fen: fenAfter, depth: 10, multipv: 1 }),
+                  }).then((r) => r.json());
+                  if (!currentRequest()) return;
+                  const cp = aRes?.lines?.[0]?.score_cp;
+                  if (cp === undefined) return; // 走后无有效评分：宁可不提示，也不误判
+                  afterCp = cp;
+                }
+                if (!currentRequest()) return;
+                const bestMoveCn = uciOk(bestMove) && bestMove !== playedUci
+                  ? uciToChineseNotation(bestMove, fenBefore)
+                  : undefined;
+                const result = evaluateMoveQuality({
+                  playedUci,
+                  bestMove,
+                  bestScore: bestScore ?? 0,
+                  afterScore: afterCp,
+                  afterTerminal: terminal,
+                  bestMoveCn,
+                });
+                if (!result) return;
+                if (result.tier) {
+                  setGoodMoves((prev) => ({ ...prev, [moveIndex]: result.tier! }));
+                }
+                // 只有需要提醒的走法（欠妥/失误/漏招）才弹提示；
+                // 最佳/好棋只在走棋记录里记徽章，不在开局等正常着法上反复弹窗打扰
+                if (result.kind === 'inaccuracy' || result.kind === 'mistake' || result.kind === 'blunder') {
+                  setMoveCheckMsg({ kind: result.kind, text: result.text });
+                  if (moveCheckToastTimerRef.current !== null) window.clearTimeout(moveCheckToastTimerRef.current);
+                  moveCheckToastTimerRef.current = window.setTimeout(() => {
+                    if (request === moveCheckRequestRef.current) setMoveCheckMsg(null);
+                  }, 2600);
                 }
               } catch {
-                /* 分析失败静默，不打断对局 */
+                // 分析失败不打断对局
               }
             })();
           }, 600);
@@ -583,16 +704,25 @@ export default function App() {
       }
       return ok;
     },
-    [game, triggerMoveEffects, moveCheck, sandbox],
+    [game, triggerMoveEffects, moveCheck, sandbox, setAnimBusyNow],
   );
 
   const clearState = () => {
+    positionEpochRef.current += 1;
+    computerTaskRef.current += 1;
+    moveCheckRequestRef.current += 1;
+    computerBusy.current = false;
+    setComputerThinking(false);
     setLastMove(null);
     setBestMoveArrow(null);
+    setPreviewArrow(null);
     setGoodMoves({});
+    setMoveCheckMsg(null);
     prevFenRef.current = '';
+    shallowFenRef.current = '';
     if (effectTimerRef.current !== null) window.clearTimeout(effectTimerRef.current);
     if (moveCheckTimerRef.current !== null) window.clearTimeout(moveCheckTimerRef.current);
+    if (moveCheckToastTimerRef.current !== null) window.clearTimeout(moveCheckToastTimerRef.current);
     if (historyTimerRef.current !== null) window.clearTimeout(historyTimerRef.current);
     replayActiveRef.current = false;
     animBusyRef.current = false;
@@ -607,7 +737,9 @@ export default function App() {
     setComputerError(null);
     bestRef.current = null;
     setMoveCheckMsg(null);
-    setNewGameNonce((n) => n + 1); // 新开局清空 AI 教练对话
+    setCoachMessages([]);
+    setCoachInput('');
+    setCoachNonce((n) => n + 1);
   };
 
   // 弹窗确认：执方未变（仅调难度）不重开；变化则应用并重新开局
@@ -620,8 +752,34 @@ export default function App() {
     setFlipped(side === 'w');
   };
 
+  const handleXqpOpen = () => {
+    stopAutoPlay();
+    stopDemo();
+    positionEpochRef.current += 1;
+    setXqpOpen(true);
+  };
+
+  const handleReviewOpen = () => {
+    stopAutoPlay();
+    stopDemo();
+    positionEpochRef.current += 1;
+    setShowGameOver(false);
+    setReviewOpen(true);
+  };
+
+  // 关闭复盘：清空分析缓存，返回对局后重新分析当前局面
+  const handleReviewClose = () => {
+    setReviewOpen(false);
+    prevFenRef.current = '';
+    shallowFenRef.current = '';
+  };
+
   // 沙盘推演：进入时保存局面快照，退出时恢复原对局
   const enterSandbox = () => {
+    positionEpochRef.current += 1;
+    computerTaskRef.current += 1;
+    computerBusy.current = false;
+    setComputerThinking(false);
     sandboxSnapshotRef.current = {
       moves: game.moveHistory.map((m) => m.uci),
       startFen: game.baseFen,
@@ -640,11 +798,13 @@ export default function App() {
       game.loadMoves(snap.moves, snap.startFen, snap.index);
     }
     sandboxSnapshotRef.current = null;
+    positionEpochRef.current += 1;
     setLastMove(null);
     setSandbox(false);
   };
 
   const demoStepTimerRef = useRef<number | null>(null);
+  const demoTaskRef = useRef(0);
   const demoMovesRef = useRef<string[]>([]);
   const demoStepRef = useRef(0);
   // 始终持有最新 handleBoardMove（带滑动动画；useCallback 随局面更新，渲染期同步到 ref）
@@ -652,6 +812,7 @@ export default function App() {
   handleBoardMoveRef.current = handleBoardMove;
 
   const stopDemo = () => {
+    demoTaskRef.current += 1;
     if (demoStepTimerRef.current !== null) {
       window.clearTimeout(demoStepTimerRef.current);
       demoStepTimerRef.current = null;
@@ -661,31 +822,34 @@ export default function App() {
     setDemoMoves(null);
   };
 
-  const stepDemo = (i: number) => {
+  const stepDemo = (i: number, task: number) => {
+    if (task !== demoTaskRef.current) return;
     const moves = demoMovesRef.current;
     if (i >= moves.length) {
       stopDemo();
       return;
     }
-    const uci = moves[i];
-    const mv = parseUciMove(uci);
+    const mv = parseUciMove(moves[i]);
     if (!handleBoardMoveRef.current?.(mv.from, mv.to)) {
-      // 走法非法（局面与推演时不一致）→ 停止
       stopDemo();
       return;
     }
     demoStepRef.current = i + 1;
-    demoStepTimerRef.current = window.setTimeout(() => stepDemo(i + 1), 1500);
+    demoStepTimerRef.current = window.setTimeout(() => stepDemo(i + 1, task), 1500);
   };
 
   // 教练推演 → 一键进入沙盘并定时逐步演示；演示中再次点击则清除之前模拟重新开始
-  const handleDemoMoves = (moves: string[]) => {
+  const handleDemoMoves = (moves: string[], fromCurrentPosition = false) => {
     if (moves.length === 0) return;
-    stopAutoPlay(); // 演示与自动推演互斥
+    stopAutoPlay();
+    stopDemo();
+    positionEpochRef.current += 1;
     if (sandboxSnapshotRef.current) {
-      // 已在沙盘/演示中：精确恢复到沙盘起点局面与回看位置，清除之前模拟
-      const snap = sandboxSnapshotRef.current;
-      game.loadMoves(snap.moves, snap.startFen, snap.index);
+      if (!fromCurrentPosition) {
+        // 教练演示从沙盘起点重播；候选线试演则从当前分析局面开始
+        const snap = sandboxSnapshotRef.current;
+        game.loadMoves(snap.moves, snap.startFen, snap.index);
+      }
     } else {
       sandboxSnapshotRef.current = {
         moves: game.moveHistory.map((m) => m.uci),
@@ -697,11 +861,15 @@ export default function App() {
     demoStepRef.current = 0;
     demoFenRef.current = game.currentFen();
     setLastMove(null);
+    setPreviewArrow(null);
     setSandbox(true);
     setDemoMoves(moves);
     // 首次进入 300ms 后走第一步，之后每 1.5s 一步
-    demoStepTimerRef.current = window.setTimeout(() => stepDemo(0), 300);
+    const task = demoTaskRef.current;
+    demoStepTimerRef.current = window.setTimeout(() => stepDemo(0, task), 300);
   };
+
+  const handleAnalysisDemoMoves = (moves: string[]) => handleDemoMoves(moves, true);
 
   // 棋谱库「导出到对局」：把当前局面与整份棋谱走法交回主对局——走棋记录保留整个棋谱
   // （可回看、可用 ▶ 一步步走完后续手），棋盘停在被复盘的那一步；
@@ -730,12 +898,14 @@ export default function App() {
   // 动画进行中忽略新的点击，等位移结束再响应
   const stepSandbox = (dir: 1 | -1) => {
     if (animBusyRef.current) return; // 上一步动画未结束，忽略本次点击
-    stopAutoPlay(); // 手动接管时停止自动推演
+    stopAutoPlay();
+    stopDemo();
     if (dir < 0) {
       if (game.currentIndex <= sandboxMinIndex) return;
       const move = game.moveHistory[game.currentIndex];
       if (!move) return;
       setAnimBusyNow(true);
+      positionEpochRef.current += 1;
       game.goToMove(game.currentIndex - 1);
       const mv = parseUciMove(move.uci);
       setLastMove({ from: mv.to, to: mv.from }); // 棋子从落点滑回起点
@@ -744,6 +914,7 @@ export default function App() {
       const move = game.moveHistory[target];
       if (!move) return;
       setAnimBusyNow(true);
+      positionEpochRef.current += 1;
       game.goToMove(target);
       const mv = parseUciMove(move.uci);
       setLastMove({ from: mv.from, to: mv.to }); // 棋子从起点滑向落点
@@ -754,7 +925,9 @@ export default function App() {
     game.reset(fen);
     clearState();
     setEditing(false);
-    setNewGameNonce((n) => n + 1); // 新局面开始，清空 AI 教练对话
+    setCoachMessages([]);
+    setCoachInput('');
+    setCoachNonce((n) => n + 1);
   };
 
   // ---- 可复用面板（桌面双栏 / 移动端 Tab 共用） ----
@@ -803,13 +976,12 @@ export default function App() {
           board={game.position.board}
           onMove={handleBoardMove}
           legalTargets={game.legalTargets}
-          bestMoveArrow={showAnalysis ? bestMoveArrow : null}
+          bestMoveArrow={showAnalysis
+            ? (previewArrow?.fen === currentFen ? previewArrow : bestMoveArrow)
+            : null}
           lastMove={lastMove}
           flipped={flipped}
-          onAnimDone={() => {
-            // 逐手回放链期间不解锁（链结束由 step 链统一解锁）
-            if (!replayActiveRef.current) setAnimBusyNow(false);
-          }}
+          onAnimDone={handleAnimDone}
           theme={boardTheme}
           turn={sandbox ? undefined : game.position.turn}
         />
@@ -861,11 +1033,14 @@ export default function App() {
                 ? '绝杀'
                 : isStalemate(game.position)
                   ? '困毙'
-                  : '和棋'} · 第 {Math.floor(game.moveHistory.length / 2) + 1} 回合
+                  : '和棋'} · 第 {Math.floor((game.currentIndex + 1) / 2) + 1} 回合
             </div>
             <div className="game-over-actions">
               <button className="cancel" onClick={() => setShowGameOver(false)}>
                 取消
+              </button>
+              <button className="cancel" onClick={handleReviewOpen}>
+                📊 复盘本局
               </button>
               <button className="rematch" onClick={handleNewGame}>
                 再开一局
@@ -890,7 +1065,7 @@ export default function App() {
           )}
         </span>
         <span className="round-badge">
-          第 {Math.floor(game.moveHistory.length / 2) + 1} 回合
+          第 {Math.floor((game.currentIndex + 1) / 2) + 1} 回合
         </span>
       </div>
       <button
@@ -917,18 +1092,18 @@ export default function App() {
         </button>
         <button
           className="toolbar-btn"
-          onClick={() => setEditing(true)}
-          title="编辑局面"
-          disabled={sandbox}
-        >
-          编辑局面
-        </button>
-        <button
-          className="toolbar-btn"
-          onClick={() => setXqpOpen(true)}
+          onClick={handleXqpOpen}
           title="棋谱库：杀法与布局经典棋谱复盘"
         >
           📖 棋谱库
+        </button>
+        <button
+          className="toolbar-btn"
+          onClick={handleReviewOpen}
+          title="智能复盘：引擎逐手评分本局，定位关键漏招与最佳替代着法"
+          disabled={sandbox || game.moveHistory.length === 0}
+        >
+          📊 复盘
         </button>
         <button
           className={`toolbar-btn sandbox${sandbox ? ' active' : ''}`}
@@ -938,13 +1113,6 @@ export default function App() {
           🏖 沙盘
         </button>
         <button
-          className="toolbar-btn"
-          onClick={() => setStyleOpen(true)}
-          title="棋盘样式"
-        >
-          🎨 棋盘样式
-        </button>
-        <button
           className={`toolbar-btn move-check${moveCheck ? ' active' : ''}`}
           onClick={() => setMoveCheck((v) => !v)}
           title="走棋提醒：每步与最优解差距超过 150 分时给出提示"
@@ -952,13 +1120,40 @@ export default function App() {
           💡 走棋提醒
         </button>
         <button
-          className="toolbar-btn"
-          onClick={() => setFlipped(f => !f)}
-          title="翻转棋盘"
+          className={`toolbar-btn more-toggle${moreOpen ? ' active' : ''}`}
+          onClick={() => setMoreOpen((v) => !v)}
+          title="编辑局面、棋盘样式、翻转棋盘"
+          aria-expanded={moreOpen}
         >
-          ↻ 翻转棋盘
+          ⚙️ 更多 {moreOpen ? '▴' : '▾'}
         </button>
       </div>
+      {moreOpen && (
+        <div className="vs-actions vs-actions-more">
+          <button
+            className="toolbar-btn"
+            onClick={() => setEditing(true)}
+            title="编辑局面"
+            disabled={sandbox}
+          >
+            编辑局面
+          </button>
+          <button
+            className="toolbar-btn"
+            onClick={() => setStyleOpen(true)}
+            title="棋盘样式"
+          >
+            🎨 棋盘样式
+          </button>
+          <button
+            className="toolbar-btn"
+            onClick={() => setFlipped(f => !f)}
+            title="翻转棋盘"
+          >
+            ↻ 翻转棋盘
+          </button>
+        </div>
+      )}
       {computerError && (
         <div className="computer-error">{computerError}</div>
       )}
@@ -967,8 +1162,12 @@ export default function App() {
 
   const coachPanel = (
     <CoachPanel
-      key={newGameNonce}
+      key={coachNonce}
       fen={demoMoves ? demoFenRef.current : game.currentFen()}
+      messages={coachMessages}
+      setMessages={setCoachMessages}
+      input={coachInput}
+      setInput={setCoachInput}
       historyCn={game.moveHistory
         .map((m, i) => {
           const before = i === 0 ? game.baseFen : game.moveHistory[i - 1].fen;
@@ -994,18 +1193,20 @@ export default function App() {
       shallow={engine.shallow}
       ratesEnabled={showRates}
       onToggleRates={setShowRates}
+      onPreviewMove={handlePreviewMove}
+      onDemoMoves={handleAnalysisDemoMoves}
+      error={engine.error}
+      onRetry={handleAnalysisRetry}
     />
   );
 
   // 走棋记录回退/前进：导航步进（◀▶，animate=true）强制滑动动画并锁定（等位移结束才能再点）；
   // 步进跨步（人机吸附）逐手回放，每一手都动画；列表点击非相邻跳转直接瞬移
-  const historyTimerRef = useRef<number | null>(null);
-  // 逐手回放链进行中：链期间 onAnimDone 不解锁，防止链中断
-  const replayActiveRef = useRef(false);
   const historyGoTo = (index: number, animate = false) => {
     const cur = game.currentIndex;
     if (index === cur) return;
     if (animBusyRef.current) return; // 单步动画/回放链未结束，忽略本次点击
+    positionEpochRef.current += 1;
     const adjacent = Math.abs(index - cur) === 1;
     if (!animate && !adjacent) {
       // 列表点击非相邻跳转：直接切到目标局面，不带动画
@@ -1121,7 +1322,15 @@ export default function App() {
       </header>
 
       <main className={`app-main${isMobile ? ' mobile' : ''}`}>
-        {xqpOpen ? (
+        {reviewOpen ? (
+          <ReviewView
+            baseFen={game.baseFen}
+            moves={reviewMoves}
+            result={game.gameOver}
+            theme={boardTheme}
+            onClose={handleReviewClose}
+          />
+        ) : xqpOpen ? (
           <XqpView
             onClose={() => setXqpOpen(false)}
             theme={boardTheme}
@@ -1144,7 +1353,7 @@ export default function App() {
                   </span>
                 </span>
                 <span className="round-badge">
-                  第 {Math.floor(game.moveHistory.length / 2) + 1} 回合
+                  第 {Math.floor((game.currentIndex + 1) / 2) + 1} 回合
                 </span>
                 {showRates && (
                   <MobileWinRate
@@ -1159,7 +1368,7 @@ export default function App() {
             </div>
             <div className="mobile-panel">
               {mobileTab === 'menu' && infoPanel}
-              {mobileTab === 'coach' && coachPanel}
+              <div hidden={mobileTab !== 'coach'}>{coachPanel}</div>
               {mobileTab === 'analysis' && analysisPanel}
               {mobileTab === 'history' && historyPanel}
             </div>

@@ -48,6 +48,7 @@ class EngineManager:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
+            cwd=str(Path(self._path).resolve().parent),
         )
         await self._send(uci.cmd_uci())
         await self._read_until("uciok")
@@ -65,17 +66,27 @@ class EngineManager:
     async def stop(self) -> None:
         if self._proc is None:
             return
+        proc = self._proc
         try:
             await self._send(uci.cmd_quit())
-            await asyncio.wait_for(self._proc.wait(), timeout=3)
+            await asyncio.wait_for(proc.wait(), timeout=3)
         except (EngineDiedError, asyncio.TimeoutError, ProcessLookupError):
-            try:
-                self._proc.kill()
-            except ProcessLookupError:
-                pass
+            await self._kill_and_wait(proc)
         self._proc = None
         self._ready = False
         logger.info("Pikafish engine stopped")
+
+    async def _kill_and_wait(self, proc: asyncio.subprocess.Process) -> None:
+        """Terminate an old process and reap it before replacing the handle."""
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        try:
+            await proc.wait()
+        except ProcessLookupError:
+            pass
 
     async def _flush_pending(self) -> None:
         """中止可能仍在进行的搜索并丢弃残留输出，保证引擎空闲后再开始新分析。
@@ -152,12 +163,14 @@ class EngineManager:
         self, fen: str, depth: int, multipv: int, moves: Optional[list[str]] = None
     ) -> AnalysisResult:
         await self._flush_pending()
-        if multipv > 1:
-            await self._send(uci.cmd_setoption("MultiPV", str(multipv)))
-        await self._send(uci.cmd_position(fen, moves))
-        lines, best_move, ponder = await self._run_search(depth)
-        if multipv > 1:
-            await self._send(uci.cmd_setoption("MultiPV", "1"))
+        try:
+            if multipv > 1:
+                await self._send(uci.cmd_setoption("MultiPV", str(multipv)))
+            await self._send(uci.cmd_position(fen, moves))
+            lines, best_move, ponder = await self._run_search(depth)
+        finally:
+            if multipv > 1:
+                await self._send(uci.cmd_setoption("MultiPV", "1"))
 
         sorted_lines = [lines[k] for k in sorted(lines.keys())]
         return AnalysisResult(
@@ -195,53 +208,48 @@ class EngineManager:
         async with self._lock:
             await self._ensure_alive()
             await self._flush_pending()
-            if multipv > 1:
-                await self._send(uci.cmd_setoption("MultiPV", str(multipv)))
-            await self._send(uci.cmd_position(fen))
+            try:
+                if multipv > 1:
+                    await self._send(uci.cmd_setoption("MultiPV", str(multipv)))
+                await self._send(uci.cmd_position(fen))
 
-            for attempt in range(3):
-                await self._send(uci.cmd_go(depth=depth))
-                latest: dict[int, PVLine] = {}
-                try:
-                    async for raw in self._read_lines():
-                        if raw.startswith("bestmove"):
-                            if multipv > 1:
-                                await self._send(uci.cmd_setoption("MultiPV", "1"))
-                            best_move, ponder = parse_bestmove(raw)
-                            lines = [latest[k] for k in sorted(latest.keys())]
-                            yield AnalysisResult(
-                                fen=fen,
-                                best_move=best_move,
-                                ponder=ponder,
-                                lines=lines,
-                                depth=lines[0].depth if lines else depth,
-                            )
-                            return
-                        pv = parse_info_line(raw)
-                        if pv and pv.pv:
-                            mipv = _extract_multipv(raw) or 1
-                            latest[mipv] = pv
-                            yield pv
-                except asyncio.TimeoutError:
-                    # 假死探测：先复位 MultiPV，进程活则重新 go
-                    if multipv > 1:
-                        await self._send(uci.cmd_setoption("MultiPV", "1"))
-                    if not await self._probe_alive():
-                        raise EngineDiedError("engine unresponsive during stream")
-                    logger.warning("engine false-hang during stream, retrying attempt %d/3", attempt + 1)
-                    if multipv > 1:
-                        await self._send(uci.cmd_setoption("MultiPV", str(multipv)))
-            raise EngineDiedError("engine stream search failed after 3 attempts")
+                for attempt in range(3):
+                    await self._send(uci.cmd_go(depth=depth))
+                    latest: dict[int, PVLine] = {}
+                    try:
+                        async for raw in self._read_lines():
+                            if raw.startswith("bestmove"):
+                                best_move, ponder = parse_bestmove(raw)
+                                lines = [latest[k] for k in sorted(latest.keys())]
+                                yield AnalysisResult(
+                                    fen=fen,
+                                    best_move=best_move,
+                                    ponder=ponder,
+                                    lines=lines,
+                                    depth=lines[0].depth if lines else depth,
+                                )
+                                return
+                            pv = parse_info_line(raw)
+                            if pv and pv.pv:
+                                mipv = _extract_multipv(raw) or 1
+                                latest[mipv] = pv
+                                yield pv
+                    except asyncio.TimeoutError:
+                        if not await self._probe_alive():
+                            raise EngineDiedError("engine unresponsive during stream")
+                        logger.warning("engine false-hang during stream, retrying attempt %d/3", attempt + 1)
+                raise EngineDiedError("engine stream search failed after 3 attempts")
+            finally:
+                if multipv > 1:
+                    await self._send(uci.cmd_setoption("MultiPV", "1"))
 
     async def _ensure_alive(self) -> None:
         """引擎进程已退出时自动重启，保证后续调用可用。"""
         if self._proc is not None and self._proc.returncode is None:
             return
         rc = self._proc.returncode if self._proc is not None else "never-started"
-        self._proc = None
-        self._ready = False
         logger.warning("Pikafish engine died (rc=%s), restarting...", rc)
-        await self.start()
+        await self._restart()
 
     async def _send(self, command: str) -> None:
         assert self._proc and self._proc.stdin
@@ -294,9 +302,12 @@ class EngineManager:
                 return
 
     async def _restart(self) -> None:
-        """强制重启引擎进程。"""
+        """Kill and reap the old engine before starting its replacement."""
+        old_proc = self._proc
         self._proc = None
         self._ready = False
+        if old_proc is not None:
+            await self._kill_and_wait(old_proc)
         await self.start()
 
     async def _read_until(self, token: str) -> list[str]:

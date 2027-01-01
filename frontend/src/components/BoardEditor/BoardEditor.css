@@ -1,10 +1,10 @@
 .board-editor {
   display: grid;
-  /* 棋盘列上限跟棋盘自身的视口高上限联动（Board.css: calc((100vh - 180px) * 0.9)）：
+  /* 棋盘列上限与主棋盘共用 --board-fit（index.css）：
      否则大屏下列比棋盘宽，衬台底色会整片拉满、右侧空出一圈；
      侧栏宽度跟随字号倍率，多出的宽度对称留白 */
   grid-template-columns:
-    minmax(360px, calc((100vh - 180px) * 0.9))
+    minmax(360px, var(--board-fit))
     minmax(280px, calc(380px * var(--fs-scale)));
   justify-content: center;
   gap: clamp(18px, 0.5vw + 14px, 30px);
@@ -42,7 +42,7 @@
   flex-direction: column;
   gap: 14px;
   padding: 18px;
-  background: linear-gradient(170deg, rgba(26, 33, 52, 0.9), rgba(16, 21, 34, 0.95));
+  background: var(--card-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
@@ -170,9 +170,9 @@
 }
 
 .turn-btn.active {
-  background: linear-gradient(135deg, var(--gold-3), var(--gold));
+  background: var(--primary-bg);
   border-color: var(--gold);
-  color: #171207;
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
@@ -221,8 +221,8 @@
 
 .fen-load-btn {
   padding: 6px 12px;
-  background: linear-gradient(135deg, var(--gold-3), var(--gold));
-  color: #171207;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
   border: none;
   border-radius: 7px;
   font-size: calc(12px * var(--fs-scale));  font-weight: 700;
@@ -237,7 +237,7 @@
 
 .fen-error {
   margin: 0;
-  font-size: calc(12px * var(--fs-scale));  color: #f3a6a2;
+  font-size: calc(12px * var(--fs-scale));  color: var(--danger);
 }
 
 .editor-actions {

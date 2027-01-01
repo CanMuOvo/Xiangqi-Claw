@@ -6,6 +6,7 @@ import re
 from typing import Optional
 
 from backend.models.schemas import AnalysisResult, PVLine
+from backend.services.evaluation import comparable_score
 
 
 def parse_info_line(line: str) -> Optional[PVLine]:
@@ -17,8 +18,11 @@ def parse_info_line(line: str) -> Optional[PVLine]:
     if depth is None:
         return None
 
-    score_cp = _extract_int(line, "score cp") or 0
+    raw_score_cp = _extract_int(line, "score cp")
     score_mate = _extract_int(line, "score mate")
+    score_cp = comparable_score(raw_score_cp, score_mate)
+    if score_cp is None:
+        return None
     nodes = _extract_int(line, "nodes") or 0
     nps = _extract_int(line, "nps") or 0
 

@@ -1,50 +1,18 @@
-.dialog-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(5, 8, 15, 0.68);
-  backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  animation: overlay-in 0.2s ease;
-}
+/* 弹窗骨架（overlay/card/title/actions/btn）见共享 dialog.css */
 
-@keyframes overlay-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.dialog-card {
-  background: linear-gradient(170deg, rgba(30, 38, 60, 0.98), rgba(14, 18, 30, 0.98));
-  border: 1px solid var(--line-2);
-  border-radius: 16px;
-  padding: 22px;
+/* 主题弹窗：比通用卡片略窄、行距略宽 */
+.dialog-card.theme-dialog {
   width: min(360px, calc(100vw - 40px));
-  display: flex;
-  flex-direction: column;
   gap: 14px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  animation: card-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes card-in {
-  from { opacity: 0; transform: translateY(14px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.dialog-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  font-family: var(--serif);
-  letter-spacing: 0.08em;
-  color: var(--gold-2);
+/* 标题金色竖线装饰仅属于主题弹窗（人机对战头部另有图标，不加竖线） */
+.theme-dialog .dialog-title {
   position: relative;
   padding-left: 12px;
 }
 
-.dialog-title::before {
+.theme-dialog .dialog-title::before {
   content: '';
   position: absolute;
   left: 0;
@@ -59,6 +27,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: min(58vh, 460px);
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .theme-option {
@@ -80,15 +51,35 @@
 .theme-option.active {
   background: rgba(200, 164, 92, 0.12);
   border-color: var(--gold);
-  box-shadow: 0 0 12px rgba(200, 164, 92, 0.1);
+  box-shadow: 0 0 12px var(--gold-bg);
 }
 
 .theme-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   width: 48px;
   height: 36px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   flex-shrink: 0;
+}
+
+/* 迷你棋子预览：主题选择时即可看到棋子釉色与红黑字色的整体效果 */
+.swatch-piece {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid;
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .theme-info {
@@ -107,25 +98,4 @@
 .theme-desc {
   font-size: 12px;
   color: var(--ink-2);
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.dialog-btn.cancel {
-  padding: 8px 18px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  color: var(--ink-2);
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.dialog-btn.cancel:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--ink);
 }

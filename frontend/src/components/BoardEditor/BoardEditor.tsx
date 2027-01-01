@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import type { Board, PieceChar, Side } from '../../lib/fen';
 import { STARTING_FEN, parseFen, toFen, isRedPiece } from '../../lib/fen';
-import type { BoardTheme } from '../../lib/boardThemes';
+import { themeVars, type BoardTheme } from '../../lib/boardThemes';
 import './BoardEditor.css';
 
 const CELL = 64;
@@ -73,8 +73,20 @@ export default function BoardEditor({ onConfirm, onCancel, theme }: Props) {
   };
 
   const handleConfirm = () => {
-    const pos = { board, turn };
-    onConfirm(toFen(pos));
+    let redKings = 0;
+    let blackKings = 0;
+    for (const row of board) {
+      for (const piece of row) {
+        if (piece === 'K') redKings++;
+        if (piece === 'k') blackKings++;
+      }
+    }
+    if (redKings !== 1 || blackKings !== 1) {
+      setFenError('确认前需确保红帅、黑将各有且仅有一个');
+      return;
+    }
+    setFenError(null);
+    onConfirm(toFen({ board, turn }));
   };
 
   const currentFen = toFen({ board, turn });
@@ -162,7 +174,7 @@ export default function BoardEditor({ onConfirm, onCancel, theme }: Props) {
         if (!piece) continue;
         const isRed = isRedPiece(piece);
         pieces.push(
-          <g key={`p${r}${c}`} onClick={() => handleCellClick(r, c)} style={{ cursor: selectedPiece ? 'pointer' : 'default' }}>
+          <g key={`p${r}${c}`} onClick={() => handleCellClick(r, c)} style={{ cursor: selectedPiece ? 'pointer' : 'default', color: isRed ? theme.piece.redInk : theme.piece.blackInk }}>
             <circle cx={x} cy={y} r={CELL * 0.42} className={isRed ? 'piece-bg-red' : 'piece-bg-black'} />
             <circle cx={x} cy={y} r={CELL * 0.38} className="piece-inner-ring" />
             <text x={x} y={y}
@@ -200,7 +212,7 @@ export default function BoardEditor({ onConfirm, onCancel, theme }: Props) {
   return (
     <div className="board-editor">
       <div className="editor-board-area">
-        <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} className="xiangqi-board">
+        <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} className="xiangqi-board" style={themeVars(theme)}>
           <defs>
             <linearGradient id="editor-wood-grad" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor={theme.surface[0]} />

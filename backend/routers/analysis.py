@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from typing import Optional
 
@@ -19,6 +20,12 @@ from backend.services.llm import (
     generate_coach_reply,
     generate_explanation,
 )
+from backend.services.evaluation import (
+    EvaluationUnavailableError,
+    format_score,
+    is_mate_score,
+    require_result_score,
+)
 from backend.services.move_parser import (
     apply_uci_to_fen,
     extract_move_sequence,
@@ -26,10 +33,12 @@ from backend.services.move_parser import (
     parse_standard_notation,
     uci_captures,
 )
-from backend.services.openai_client import get_openai_client
+from backend.services.openai_client import get_openai_client, llm_failure_detail
 from backend.services.notation import apply_uci, pv_to_chinese, uci_to_chinese
+from backend.services.rules import get_legal_moves_uci
 
 router = APIRouter(tags=["analysis"])
+logger = logging.getLogger(__name__)
 
 
 def judge_score_loss(loss: int) -> str:
@@ -49,7 +58,7 @@ async def _analyse_best(fen: str):
     engine = await get_engine()
     cur = await engine.analyse(fen, depth=14, multipv=1)
     best_move = cur.best_move
-    best_score = cur.lines[0].score_cp if cur.lines else 0
+    best_score = require_result_score(cur, fen)
     best_cn = uci_to_chinese(best_move, fen) if best_move else ""
     pv_uci = cur.lines[0].pv if cur.lines and cur.lines[0].pv else []
     best_pv = " ".join(pv_to_chinese(pv_uci, fen)) if pv_uci else ""
@@ -62,7 +71,9 @@ async def _check_mate(fen: str, depth: int = 18):
     engine = await get_engine()
     result = await engine.analyse(fen, depth=depth, multipv=1)
     if not result.lines:
-        return None, "", "", False
+        if not get_legal_moves_uci(fen):
+            return None, "", "", False
+        raise EvaluationUnavailableError("引擎未返回非终局局面的算杀结果")
     line = result.lines[0]
     best_move = result.best_move
     best_cn = uci_to_chinese(best_move, fen) if best_move and best_move != "(none)" else ""
@@ -132,7 +143,7 @@ async def _analyse_after_move(fen: str, uci: str) -> Optional[int]:
         return None
     engine = await get_engine()
     after = await engine.analyse(new_fen, depth=14, multipv=1)
-    after_score_side = after.lines[0].score_cp if after.lines else 0
+    after_score_side = require_result_score(after, new_fen)
     return -after_score_side  # 转成走棋方视角（走法后轮到对方）
 
 
@@ -146,7 +157,7 @@ async def verify_move_with_engine(fen: str, uci: str, question: str = "") -> Opt
         return None
     engine = await get_engine()
     after = await engine.analyse(new_fen, depth=14, multipv=1)
-    after_score_side = after.lines[0].score_cp if after.lines else 0
+    after_score_side = require_result_score(after, new_fen)
     user_score = -after_score_side  # 转成走棋方视角（走法后轮到对方）
     user_cn = uci_to_chinese(uci, fen)
     # 走法后的真实推演：引擎对后续局面的最优变化（含对方最佳应对，如吃马）
@@ -157,9 +168,9 @@ async def verify_move_with_engine(fen: str, uci: str, question: str = "") -> Opt
     )
     loss = max(0, best_score - user_score)
     reply = (
-        f"【走法评估】你走「{user_cn}」约 {user_score:+d} 分，"
-        f"最佳「{best_cn or '未知'}」约 {best_score:+d} 分，"
-        f"差距 {loss}（{judge_score_loss(loss)}）。"
+        f"【走法评估】你走「{user_cn}」，{format_score(user_score)}；"
+        f"最佳「{best_cn or '未知'}」，{format_score(best_score)}；"
+        f"评分差距 {loss}（{judge_score_loss(loss)}）。"
     )
     # 走法后的真实推演（每步带吃子/将军标注，红黑交替）
     if after.lines and after.lines[0].pv:
@@ -197,8 +208,8 @@ async def verify_moves_with_engine(fen: str, cn_moves: list[str]) -> Optional[st
             continue
         loss = max(0, best_score - user_score)
         details.append(
-            f"- {cn}：走后约 {user_score:+d} 分（最佳 {best_cn or '未知'} 约 {best_score:+d} 分，"
-            f"差距 {loss}，{judge_score_loss(loss)}）"
+            f"- {cn}：走后{format_score(user_score)}（最佳 {best_cn or '未知'}，{format_score(best_score)}，"
+            f"评分差距 {loss}，{judge_score_loss(loss)}）"
         )
     if not details:
         return None
@@ -256,7 +267,9 @@ def build_quick_reply(
     # 优势方：score 是走棋方视角（正=走棋方优）
     side = "红方" if (score > 0 and turn == "w") or (score <= 0 and turn == "b") else "黑方"
     abs_score = abs(score)
-    if abs_score < 50:
+    if is_mate_score(score):
+        desc = f"{side}有强制杀棋"
+    elif abs_score < 50:
         desc = "双方基本均势"
     elif abs_score < 200:
         desc = f"{side}略占优势（{abs_score} 分）"
@@ -296,9 +309,12 @@ def build_quick_reply(
 
 @router.post("/api/analysis", response_model=AnalysisResult)
 async def analyse_position(req: AnalysisRequest):
-    engine = await get_engine()
-    result = await engine.analyse(req.fen, depth=req.depth, multipv=req.multipv)
-    return result
+    try:
+        engine = await get_engine()
+        return await engine.analyse(req.fen, depth=req.depth, multipv=req.multipv)
+    except Exception as exc:
+        logger.exception("engine analysis failed")
+        raise HTTPException(status_code=502, detail="引擎分析失败，请稍后重试") from exc
 
 
 @router.post("/api/explain", response_model=ExplanationResponse)
@@ -308,61 +324,41 @@ async def explain_move(req: ExplanationRequest):
     try:
         return await generate_explanation(req, get_openai_client())
     except APIStatusError as e:
-        msg = ""
-        try:
-            body = e.body if isinstance(e.body, dict) else {}
-            msg = body.get("error", {}).get("message", "")
-        except Exception:
-            msg = ""
-        if "Insufficient Balance" in msg:
-            raise HTTPException(
-                status_code=502,
-                detail="DeepSeek 账户余额不足，请前往 platform.deepseek.com 充值后重试",
-            )
-        raise HTTPException(status_code=502, detail=f"AI 服务调用失败：{msg or e.status_code}")
+        raise HTTPException(status_code=502, detail=llm_failure_detail(e)) from e
 
 
 @router.post("/api/coach", response_model=CoachResponse)
 async def coach(req: CoachRequest):
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise HTTPException(status_code=400, detail="未配置 OpenAI API Key")
-    client = get_openai_client()
-
-    # ---- 意图分流 ----
-    # 优先识别问题中的具体走法（中文记谱序列）：有走法意图的先做验证/推演，
-    # 避免被"怎么走/谁优势"等关键词误判为快捷问题
+    # 快捷问题、具体走法验证和算杀不依赖 LLM；无 Key 时仍优先提供确定性回答。
     branch_moves = extract_move_sequence(req.question, req.fen)
 
-    # ① 分支推演：≥2 步连续走法（如「我炮二平五，黑马8进7，然后呢」）
     if len(branch_moves) >= 2:
         try:
             engine = await get_engine()
             branch_result = await engine.analyse(
                 req.fen, depth=16, multipv=1, moves=branch_moves
             )
-            if branch_result.best_move and branch_result.best_move != "(none)":
-                # 演示序列：预设走法 + 引擎后续变化（完整可逐步演示）
-                demo = branch_moves
-                if branch_result.lines and branch_result.lines[0].pv:
-                    demo = branch_moves + branch_result.lines[0].pv
-                return CoachResponse(
-                    reply=await build_branch_reply(engine, req.fen, branch_moves, branch_result),
-                    sandbox_moves=_trim_demo_moves(demo),
-                )
-        except Exception:
-            pass
+            demo = branch_moves
+            if branch_result.lines and branch_result.lines[0].pv:
+                demo = branch_moves + branch_result.lines[0].pv
+            return CoachResponse(
+                reply=await build_branch_reply(engine, req.fen, branch_moves, branch_result),
+                sandbox_moves=_trim_demo_moves(demo),
+            )
+        except Exception as exc:
+            logger.exception("coach branch analysis failed")
+            raise HTTPException(status_code=502, detail="引擎分支推演失败，请稍后重试") from exc
 
-    # ② 单走法验证：恰好 1 步（如「我走车一进二，这步怎么样」）
     if len(branch_moves) == 1:
         try:
-            res = await verify_move_with_engine(req.fen, branch_moves[0], req.question)
-            if res:
-                reply, demo = res
+            result = await verify_move_with_engine(req.fen, branch_moves[0], req.question)
+            if result:
+                reply, demo = result
                 return CoachResponse(reply=reply, sandbox_moves=demo)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.exception("coach move verification failed")
+            raise HTTPException(status_code=502, detail="引擎走法评估失败，请稍后重试") from exc
 
-    # ③ 算杀检测（绝杀/有杀/能杀/将死等）
     if any(k in req.question for k in ("绝杀", "杀棋", "有杀", "能杀", "杀法", "连杀", "将死", "必杀", "无解", "算杀")):
         try:
             mate, best_cn, pv_cn, has_legal = await _check_mate(req.fen)
@@ -385,10 +381,10 @@ async def coach(req: CoachRequest):
                     f"当前最佳着法：{best_cn or '分析中'}。"
                 )
             return CoachResponse(reply=reply)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.exception("coach mate analysis failed")
+            raise HTTPException(status_code=502, detail="引擎算杀失败，请稍后重试") from exc
 
-    # ④ 快捷问题（谁优势/怎么走/局面评估，无具体走法时）
     if any(k in req.question for k in ("优势", "怎么走", "局面", "形势", "谁优", "哪边好")):
         try:
             best_cn, best_score, best_pv, best_uci, pv_uci = await _analyse_best(req.fen)
@@ -396,10 +392,15 @@ async def coach(req: CoachRequest):
                 reply=build_quick_reply(req.fen, req.question, best_score, best_cn, best_pv, best_uci, pv_uci),
                 sandbox_moves=_trim_demo_moves(pv_uci) if pv_uci else [],
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.exception("coach quick analysis failed")
+            raise HTTPException(status_code=502, detail="引擎局面分析失败，请稍后重试") from exc
 
-    # ⑤ 无标准记谱但表达了走法意图 → LLM 提取候选走法 → 引擎逐个验证
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise HTTPException(status_code=400, detail="未配置 OpenAI API Key")
+    client = get_openai_client()
+
+    # 非标准走法意图由 LLM 提取候选，再由规则与引擎验证。
     try:
         cn_moves = await extract_move_candidates(req.question, req.fen, client)
         if cn_moves:
@@ -407,31 +408,21 @@ async def coach(req: CoachRequest):
             if reply:
                 return CoachResponse(reply=reply)
     except Exception:
-        pass
+        logger.exception("coach LLM move extraction or verification failed")
 
-    # ⑥ 最终回落 → LLM 直接回答（被引擎数据约束）
     try:
         best_cn, best_score, best_pv, _, _ = await _analyse_best(req.fen)
         req.engine_score_cp = best_score
         req.engine_best_move_cn = best_cn
         req.engine_pv_cn = best_pv.split(" ") if best_pv else []
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.exception("coach engine enrichment failed")
+        raise HTTPException(status_code=502, detail="引擎分析失败，请稍后重试") from exc
+
     try:
         return await generate_coach_reply(req, client)
     except APIStatusError as e:
-        msg = ""
-        try:
-            body = e.body if isinstance(e.body, dict) else {}
-            msg = body.get("error", {}).get("message", "")
-        except Exception:
-            msg = ""
-        if "Insufficient Balance" in msg:
-            raise HTTPException(
-                status_code=502,
-                detail="DeepSeek 账户余额不足，请前往 platform.deepseek.com 充值后重试",
-            )
-        raise HTTPException(status_code=502, detail=f"AI 服务调用失败：{msg or e.status_code}")
+        raise HTTPException(status_code=502, detail=llm_failure_detail(e)) from e
 
 
 @router.websocket("/ws/analysis")
@@ -485,3 +476,9 @@ async def ws_analysis(websocket: WebSocket):
                 await websocket.send_json({"type": "stopped", "fen": fen})
     except WebSocketDisconnect:
         pass
+    except Exception:
+        logger.exception("websocket analysis failed")
+        try:
+            await websocket.send_json({"type": "error", "detail": "引擎分析失败，请稍后重试"})
+        except (WebSocketDisconnect, RuntimeError):
+            pass

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import '../dialog.css';
 import './VsComputerDialog.css';
 
 export type VsSide = 'w' | 'b' | null;

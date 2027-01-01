@@ -3,6 +3,7 @@
   flex-direction: column;
   gap: 14px;
   min-height: calc(100vh - 130px);
+  min-height: calc(100dvh - 130px);
 }
 
 /* 顶栏 */
@@ -23,7 +24,7 @@
 }
 
 .xqp-back:hover {
-  background: rgba(200, 164, 92, 0.1);
+  background: var(--gold-bg);
   border-color: rgba(200, 164, 92, 0.4);
   color: var(--gold-2);
 }
@@ -55,13 +56,12 @@
   flex: 1;
 }
 
-/* 主布局：棋盘 + 侧栏。棋盘列上限跟棋盘自身的视口高上限联动
-   （Board.css 里同样是 calc((100vh - 180px) * 0.9)），否则大屏上列比棋盘宽、
-   衬台里会空出一圈；侧栏宽度跟随字号倍率，多出的宽度对称留白 */
+/* 主布局：棋盘 + 侧栏。棋盘列上限与主棋盘共用 --board-fit（index.css），
+   否则大屏上列比棋盘宽、衬台里会空出一圈；侧栏宽度跟随字号倍率，多出的宽度对称留白 */
 .xqp-layout {
   display: grid;
   grid-template-columns:
-    minmax(380px, calc((100vh - 180px) * 0.9))
+    minmax(380px, var(--board-fit))
     minmax(300px, calc(400px * var(--fs-scale)));
   justify-content: center;
   gap: clamp(18px, 0.5vw + 14px, 30px);
@@ -108,8 +108,8 @@
 }
 
 .xqp-btn:hover:not(:disabled) {
-  background: rgba(200, 164, 92, 0.1);
-  border-color: rgba(200, 164, 92, 0.45);
+  background: var(--gold-bg);
+  border-color: var(--gold-border);
 }
 
 .xqp-btn:disabled {
@@ -120,7 +120,7 @@
 .xqp-btn.auto.on {
   background: rgba(77, 157, 124, 0.18);
   border-color: var(--jade);
-  color: #7fc4a6;
+  color: var(--success);
 }
 
 .xqp-progress {
@@ -148,7 +148,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  background: linear-gradient(170deg, rgba(26, 33, 52, 0.9), rgba(16, 21, 34, 0.95));
+  background: var(--card-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
@@ -166,7 +166,7 @@
 }
 
 .xqp-crumb-up:hover {
-  background: rgba(200, 164, 92, 0.1);
+  background: var(--gold-bg);
   color: var(--gold-2);
   border-color: rgba(200, 164, 92, 0.4);
 }
@@ -226,9 +226,9 @@
 
 .xqp-book {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
   padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -239,6 +239,251 @@
   transition: all 0.15s;
 }
 
+.xqp-book-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xqp-book-meta {
+  font-size: calc(11px * var(--fs-scale));
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xqp-book-path {
+  color: var(--gold-2);
+  opacity: 0.75;
+  margin-right: 6px;
+}
+
+.xqp-search-count {
+  margin: 2px 2px 4px;
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-3);
+}
+
+/* 书序衔接：上一局 / 第k/N局 / 下一局 */
+.xqp-booknav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.xqp-booknav-pos {
+  flex: 1;
+  text-align: center;
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 继续学习：回到上次棋局，金色主操作 */
+.xqp-continue {
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 14px;
+  border: 1px solid var(--gold-border);
+  border-radius: 9px;
+  background: var(--gold-bg);
+  color: var(--gold-2);
+  font-size: calc(13px * var(--fs-scale));
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: normal;
+  word-break: break-word;
+  transition: all 0.15s;
+}
+
+.xqp-continue:hover {
+  background: rgba(200, 164, 92, 0.2);
+  border-color: var(--gold);
+}
+
+/* 按顺序学习本书：把整本书串成连续学习序列 */
+.xqp-start-book {
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 14px;
+  border: 1px solid rgba(77, 157, 124, 0.5);
+  border-radius: 9px;
+  background: rgba(77, 157, 124, 0.12);
+  color: var(--success);
+  font-size: calc(13px * var(--fs-scale));
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: normal;
+  word-break: break-word;
+  transition: all 0.15s;
+}
+
+.xqp-start-book:hover {
+  background: rgba(77, 157, 124, 0.22);
+  border-color: var(--jade);
+}
+
+/* 书目分组标题 */
+.xqp-bookgroup-title {
+  margin: 6px 2px 2px;
+  font-size: calc(12px * var(--fs-scale));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+/* 书 / 合集 / 专题 标识 */
+.xqp-kind-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: calc(10px * var(--fs-scale));
+  font-weight: 600;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.xqp-kind-badge.k-book {
+  background: var(--gold-bg);
+  border: 1px solid var(--gold-border);
+  color: var(--gold-2);
+}
+
+.xqp-kind-badge.k-collection {
+  background: rgba(77, 157, 124, 0.14);
+  border: 1px solid rgba(77, 157, 124, 0.4);
+  color: var(--success);
+}
+
+.xqp-kind-badge.k-topic {
+  background: rgba(92, 138, 210, 0.14);
+  border: 1px solid rgba(92, 138, 210, 0.4);
+  color: var(--info);
+}
+
+/* 书目卡片：选一本书，立刻看到全部棋局 */
+.xqp-bookcard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.xqp-bookcard:hover {
+  border-color: var(--gold-border);
+  background: rgba(200, 164, 92, 0.08);
+}
+
+.xqp-bookcard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.xqp-bookcard-name {
+  font-size: calc(14px * var(--fs-scale));
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.xqp-bookcard-count {
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.xqp-bookcard-desc {
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-2);
+}
+
+.xqp-bookcard-progress {
+  font-size: calc(11px * var(--fs-scale));
+  color: var(--gold-2);
+}
+
+/* 书内棋局视图头部 */
+.xqp-bookview-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 2px 4px;
+}
+
+.xqp-bookview-name {
+  font-size: calc(15px * var(--fs-scale));
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.xqp-bookview-desc {
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-3);
+}
+
+/* 书目 / 分类浏览 切换 */
+.xqp-mode-toggle {
+  align-self: flex-start;
+  padding: 6px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: calc(12px * var(--fs-scale));
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.xqp-mode-toggle:hover {
+  color: var(--gold-2);
+  border-color: var(--gold-border);
+}
+
+/* 学习进度标记 */
+.xqp-done-mark {
+  color: var(--success);
+  font-weight: 700;
+  margin-right: 5px;
+}
+
+.xqp-last-mark {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--gold-bg);
+  color: var(--gold-2);
+  font-size: calc(10px * var(--fs-scale));
+  white-space: nowrap;
+}
+
+.xqp-book.last {
+  border-color: rgba(200, 164, 92, 0.45);
+  background: rgba(200, 164, 92, 0.07);
+}
+
 .xqp-book:hover {
   background: rgba(77, 157, 124, 0.08);
   border-color: rgba(77, 157, 124, 0.35);
@@ -246,7 +491,7 @@
 }
 
 .xqp-book.active {
-  background: rgba(77, 157, 124, 0.14);
+  background: var(--success-bg);
   border-color: var(--jade);
   color: var(--ink);
 }
@@ -261,8 +506,8 @@
   font-size: calc(11px * var(--fs-scale));  white-space: nowrap;
 }
 
-.xqp-book-result.r-red { color: #e8837f; }
-.xqp-book-result.r-black { color: #8fb5e8; }
+.xqp-book-result.r-red { color: var(--red-side); }
+.xqp-book-result.r-black { color: var(--black-side); }
 .xqp-book-result.r-draw { color: var(--ink-3); }
 
 .xqp-book-head {
@@ -286,13 +531,104 @@
   white-space: nowrap;
 }
 
+/* 复盘元信息：难度徽标 + 提示 + 出处 */
+.xqp-book-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -2px 2px 0;
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-2);
+}
+
+.xqp-diff {
+  padding: 1px 8px;
+  border: 1px solid var(--gold-border);
+  border-radius: 999px;
+  background: var(--gold-bg);
+  color: var(--gold-2);
+  font-size: calc(11px * var(--fs-scale));
+  white-space: nowrap;
+}
+
+.xqp-source {
+  color: var(--ink-3);
+}
+
+/* 原书讲解卡：局级主题 + 当前手注解，随步进更新 */
+.xqp-commentary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgba(200, 164, 92, 0.35);
+  border-left: 3px solid var(--gold);
+  border-radius: 9px;
+  background: rgba(200, 164, 92, 0.06);
+}
+
+.xqp-commentary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.xqp-commentary-label {
+  font-size: calc(12px * var(--fs-scale));
+  font-weight: 700;
+  color: var(--gold-2);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.xqp-commentary-players {
+  margin: 0;
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-2);
+}
+
+.xqp-commentary-text {
+  margin: 0;
+  font-size: calc(13px * var(--fs-scale));
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.xqp-commentary-move {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(200, 164, 92, 0.3);
+  font-size: calc(13px * var(--fs-scale));
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.xqp-commentary-moveidx {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--gold-bg);
+  color: var(--gold-2);
+  font-size: calc(11px * var(--fs-scale));
+  white-space: nowrap;
+}
+
+.xqp-commentary-hint {
+  margin: 0;
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-3);
+}
+
 /* 导出到主对局：金色描边区分于灰色回退按钮 */
 .xqp-export {
   margin-left: auto;
   padding: 5px 10px;
-  border: 1px solid rgba(200, 164, 92, 0.45);
+  border: 1px solid var(--gold-border);
   border-radius: 7px;
-  background: rgba(200, 164, 92, 0.1);
+  background: var(--gold-bg);
   color: var(--gold-2);
   font-family: inherit;
   font-size: calc(12px * var(--fs-scale));  font-weight: 600;
@@ -319,6 +655,43 @@
   margin: 12px 0;
   font-size: calc(13px * var(--fs-scale));  color: var(--ink-3);
   text-align: center;
+}
+
+/* 整库加载骨架屏：错峰微光扫过，避免空白列表无反馈 */
+.xqp-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.xqp-skeleton-row {
+  height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.04) 30%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0.04) 70%
+  );
+  background-size: 200% 100%;
+  animation: xqp-shimmer 1.2s ease-in-out infinite;
+}
+@keyframes xqp-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.xqp-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 12px;
+  text-align: center;
+}
+.xqp-load-error p {
+  margin: 0;
+  font-size: calc(13px * var(--fs-scale));
+  color: var(--danger);
 }
 
 @media (max-width: 700px) {

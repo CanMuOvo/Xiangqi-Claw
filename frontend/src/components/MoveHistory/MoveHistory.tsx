@@ -1,6 +1,6 @@
 import type { MoveRecord } from '../../hooks/useGame';
 import { uciToChineseNotation } from '../../lib/notation';
-import { parseFen, applyMove, uciToSquare } from '../../lib/fen';
+import { type Side, parseFen, applyMove, parseUciMove } from '../../lib/fen';
 import { isInCheck, isCheckmate } from '../../lib/xiangqi';
 import './MoveHistory.css';
 
@@ -19,8 +19,7 @@ const PIECE_CN: Record<string, string> = {
 function analyzeMove(prevFen: string, uci: string): MoveFlags {
   try {
     const pos = parseFen(prevFen);
-    const from = uciToSquare(uci.slice(0, 2));
-    const to = uciToSquare(uci.slice(2, 4));
+    const { from, to } = parseUciMove(uci);
     const target = pos.board[to.row][to.col];
     const next = applyMove(pos, from, to);
     return {
@@ -44,41 +43,89 @@ interface Props {
   humanIsRed?: boolean;
   /** 禁用交互（如沙盘演示中，避免点击干扰自动推演） */
   disabled?: boolean;
-  /** 走棋质量徽章：键为走棋记录下标，好棋 / 妙手（人机对战 + 走棋提醒开启时才有） */
-  goodMoves?: Record<number, 'good' | 'great'>;
+  /** 走棋质量徽章：键为走棋记录下标，最佳 / 好棋（走棋提醒开启时才有） */
+  goodMoves?: Record<number, 'best' | 'good'>;
 }
 
-/** 第 index 手之后的局面是否轮到人类走棋（index=-1 为开局） */
-function isHumanTurn(index: number, humanIsRed: boolean): boolean {
-  if (index === -1) return humanIsRed; // 开局轮到红方
-  return (index % 2 === 1) === humanIsRed; // 偶数手后轮到黑方，奇数手后轮到红方
+/** 第 index 手之后轮到哪一方（index=-1 为 baseFen 局面）。 */
+function turnAfterMove(index: number, startSide: Side): Side {
+  const plies = index + 1;
+  if (plies % 2 === 0) return startSide;
+  return startSide === 'w' ? 'b' : 'w';
 }
 
-/** 把目标索引吸附到最近的「轮到人类」位置 */
-function snapToHumanTurn(index: number, humanIsRed: boolean, maxIndex: number): number {
-  if (isHumanTurn(index, humanIsRed)) return index;
-  for (let i = 1; i <= maxIndex + 2; i++) {
-    const back = index - i;
-    const fwd = index + i;
-    if (back >= -1 && isHumanTurn(back, humanIsRed)) return back;
-    if (fwd <= maxIndex && isHumanTurn(fwd, humanIsRed)) return fwd;
+function isHumanTurn(index: number, humanIsRed: boolean, startSide: Side): boolean {
+  return (turnAfterMove(index, startSide) === 'w') === humanIsRed;
+}
+
+/** 按导航方向找上一个/下一个完整的人类回合边界，不用固定红先奇偶。 */
+function findHumanTurn(
+  currentIndex: number,
+  direction: -1 | 1,
+  humanIsRed: boolean,
+  startSide: Side,
+  maxIndex: number,
+): number {
+  for (
+    let i = currentIndex + direction;
+    i >= -1 && i <= maxIndex;
+    i += direction
+  ) {
+    if (isHumanTurn(i, humanIsRed, startSide)) return i;
   }
-  return index;
+  return currentIndex;
 }
 
 export default function MoveHistory({ moves, currentIndex, startFen, onGoTo, stepByTurn = false, humanIsRed = true, disabled = false, goodMoves }: Props) {
-  const pairs: { index: number; red: MoveRecord; black?: MoveRecord }[] = [];
+  let startSide: Side = 'w';
+  try {
+    startSide = parseFen(startFen).turn;
+  } catch {
+    // 单条坏棋谱不阻断整个面板；走法分析本身也有独立兜底。
+  }
 
-  for (let i = 0; i < moves.length; i += 2) {
+  type PairEntry = { record: MoveRecord; index: number };
+  const pairs: { key: number; number: number; red?: PairEntry; black?: PairEntry }[] = [];
+  let first = 0;
+  if (startSide === 'b' && moves.length > 0) {
+    pairs.push({ key: 0, number: 1, black: { record: moves[0], index: 0 } });
+    first = 1;
+  }
+  for (let i = first; i < moves.length; i += 2) {
     pairs.push({
-      index: i,
-      red: moves[i],
-      black: moves[i + 1],
+      key: i,
+      number: pairs.length + 1,
+      red: { record: moves[i], index: i },
+      black: moves[i + 1] ? { record: moves[i + 1], index: i + 1 } : undefined,
     });
   }
 
+  const previousIndex = stepByTurn
+    ? findHumanTurn(currentIndex, -1, humanIsRed, startSide, moves.length - 1)
+    : Math.max(-1, currentIndex - 1);
+  const nextIndex = stepByTurn
+    ? findHumanTurn(currentIndex, 1, humanIsRed, startSide, moves.length - 1)
+    : Math.min(moves.length - 1, currentIndex + 1);
+
   const getFenBefore = (i: number) => {
     return i === 0 ? startFen : moves[i - 1].fen;
+  };
+
+  const renderEntry = (entry: PairEntry | undefined, color: 'red' | 'black') => {
+    if (!entry) {
+      return <span className={`move-item ${color}-move`} style={{ visibility: 'hidden' }} aria-hidden="true" />;
+    }
+    const { record, index } = entry;
+    return (
+      <span
+        className={`move-item ${color}-move ${currentIndex === index ? 'active' : ''}${disabled ? ' off' : ''}`}
+        onClick={() => !disabled && onGoTo(index)}
+      >
+        {uciToChineseNotation(record.uci, getFenBefore(index))}
+        <MoveFlags marks={analyzeMove(getFenBefore(index), record.uci)} />
+        <QualityFlag tier={goodMoves?.[index]} />
+      </span>
+    );
   };
 
   return (
@@ -95,38 +142,16 @@ export default function MoveHistory({ moves, currentIndex, startFen, onGoTo, ste
         </button>
         <button
           className="nav-btn"
-          onClick={() => {
-            if (!stepByTurn) {
-              onGoTo(Math.max(-1, currentIndex - 1), true);
-            } else {
-              const target = snapToHumanTurn(
-                Math.max(-1, currentIndex - 2),
-                humanIsRed,
-                moves.length - 1,
-              );
-              onGoTo(target, true);
-            }
-          }}
-          disabled={disabled || currentIndex < 0}
+          onClick={() => onGoTo(previousIndex, true)}
+          disabled={disabled || previousIndex === currentIndex}
           title="上一步"
         >
           ◀
         </button>
         <button
           className="nav-btn"
-          onClick={() => {
-            if (!stepByTurn) {
-              onGoTo(Math.min(moves.length - 1, currentIndex + 1), true);
-            } else {
-              const target = snapToHumanTurn(
-                Math.min(moves.length - 1, currentIndex + 2),
-                humanIsRed,
-                moves.length - 1,
-              );
-              onGoTo(target, true);
-            }
-          }}
-          disabled={disabled || currentIndex >= moves.length - 1}
+          onClick={() => onGoTo(nextIndex, true)}
+          disabled={disabled || nextIndex === currentIndex}
           title="下一步"
         >
           ▶
@@ -145,27 +170,11 @@ export default function MoveHistory({ moves, currentIndex, startFen, onGoTo, ste
         {pairs.length === 0 && (
           <p className="no-moves">尚未走棋</p>
         )}
-        {[...pairs].reverse().map(({ index, red, black }) => (
-          <div key={index} className="move-pair">
-            <span className="move-number">{Math.floor(index / 2) + 1}.</span>
-            <span
-              className={`move-item red-move ${currentIndex === index ? 'active' : ''}${disabled ? ' off' : ''}`}
-              onClick={() => !disabled && onGoTo(index)}
-            >
-              {uciToChineseNotation(red.uci, getFenBefore(index))}
-              <MoveFlags marks={analyzeMove(getFenBefore(index), red.uci)} />
-              <QualityFlag tier={goodMoves?.[index]} />
-            </span>
-            {black && (
-              <span
-                className={`move-item black-move ${currentIndex === index + 1 ? 'active' : ''}${disabled ? ' off' : ''}`}
-                onClick={() => !disabled && onGoTo(index + 1)}
-              >
-                {uciToChineseNotation(black.uci, getFenBefore(index + 1))}
-                <MoveFlags marks={analyzeMove(getFenBefore(index + 1), black.uci)} />
-                <QualityFlag tier={goodMoves?.[index + 1]} />
-              </span>
-            )}
+        {[...pairs].reverse().map(({ key, number, red, black }) => (
+          <div key={key} className="move-pair">
+            <span className="move-number">{number}.</span>
+            {renderEntry(red, 'red')}
+            {renderEntry(black, 'black')}
           </div>
         ))}
       </div>
@@ -173,12 +182,14 @@ export default function MoveHistory({ moves, currentIndex, startFen, onGoTo, ste
   );
 }
 
-/** 走棋质量徽章：好棋 / 妙手（由走棋提醒的引擎比对得出） */
-function QualityFlag({ tier }: { tier?: 'good' | 'great' }) {
+/** 走棋质量徽章：最佳 / 好棋（由走棋提醒的引擎比对得出） */
+function QualityFlag({ tier }: { tier?: 'best' | 'good' }) {
   if (!tier) return null;
+  const label = tier === 'best' ? '最佳' : '好棋';
+  const tip = tier === 'best' ? '与引擎首选一致或旗鼓相当' : '好棋';
   return (
-    <span className={`mv-flag ${tier}`} title={tier === 'great' ? '追上或优于引擎最佳' : '接近引擎最佳'}>
-      {tier === 'great' ? '妙手' : '好棋'}
+    <span className={`mv-flag ${tier}`} title={tip}>
+      {label}
     </span>
   );
 }

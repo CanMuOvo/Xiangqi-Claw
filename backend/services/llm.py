@@ -52,9 +52,12 @@ def classify_quality(
 
 
 def classify_quality_simple(score_loss: int) -> str:
-    """Simpler classification used by game review where we don't have prev_score."""
-    if score_loss <= 15:
-        return "brilliant"
+    """Game-review classification without prev_score.
+
+    No "brilliant" tier: ordinary near-best moves should not be inflated into
+    brilliant moves. Moves matching the engine choice (or within search noise)
+    are labelled "best" by the review router itself.
+    """
     if score_loss <= 60:
         return "good"
     if score_loss <= 150:
@@ -140,7 +143,11 @@ async def generate_game_summary(
     move_descriptions = []
     for i, m in enumerate(moves_data):
         if m["quality"] in ("mistake", "blunder"):
-            side = "红方" if i % 2 == 0 else "黑方"
+            side_value = m.get("side")
+            if side_value:
+                side = "红方" if side_value == "w" else "黑方"
+            else:
+                side = "红方" if i % 2 == 0 else "黑方"
             move_descriptions.append(
                 f"第{i+1}手: {side}走{m['move']}（{m['quality']}，丢失{m['score_loss']}分）"
             )

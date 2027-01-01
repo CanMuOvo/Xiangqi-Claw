@@ -1,0 +1,322 @@
+.review-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: calc(100vh - 130px);
+  min-height: calc(100dvh - 130px);
+}
+
+/* 顶栏（对齐棋谱库全屏界面） */
+.review-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.review-back {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-2);
+  font-size: calc(13px * var(--fs-scale));
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.review-back:hover {
+  background: var(--gold-bg);
+  border-color: rgba(200, 164, 92, 0.4);
+  color: var(--gold-2);
+}
+
+.review-title {
+  margin: 0;
+  font-size: calc(18px * var(--fs-scale));
+  font-weight: 700;
+  font-family: var(--serif);
+  color: var(--gold-2);
+  letter-spacing: 0.1em;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.review-result {
+  font-size: calc(13px * var(--fs-scale));
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+  font-family: var(--sans);
+  white-space: nowrap;
+}
+
+.review-header-spacer {
+  flex: 1;
+}
+
+.review-board-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-board-col .board-wrap {
+  width: 100%;
+}
+
+/* 导航条（对齐棋谱库复盘控制条） */
+.review-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(160deg, rgba(38, 48, 78, 0.92), rgba(16, 21, 34, 0.96));
+  border: 1px solid rgba(130, 168, 220, 0.4);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.review-nav-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font-size: calc(13px * var(--fs-scale));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.review-nav-btn:hover:not(:disabled) {
+  background: var(--gold-bg);
+  border-color: var(--gold-border);
+}
+
+.review-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.review-progress {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.review-progress input[type='range'] {
+  flex: 1;
+  accent-color: var(--jade);
+  min-width: 60px;
+}
+
+.review-progress-text {
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.review-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* 开始行：深度选择 + 主按钮（覆盖全局 .review-btn 的整宽样式） */
+.review-start-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.review-start-row .review-btn {
+  flex: 1;
+  width: auto;
+  margin-top: 0;
+}
+
+.review-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: calc(13px * var(--fs-scale));
+  color: var(--ink-2);
+}
+
+.review-cancel {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: calc(12px * var(--fs-scale));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.review-cancel:hover {
+  background: var(--gold-bg);
+  color: var(--gold-2);
+  border-color: rgba(200, 164, 92, 0.4);
+}
+
+.review-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  color: var(--danger);
+  font-size: calc(13px * var(--fs-scale));
+}
+
+.accuracy-sub {
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-3);
+}
+
+/* 本手点评卡 */
+.review-current {
+  padding: 12px;
+  background: var(--bg-2);
+  border-radius: 8px;
+}
+
+.review-current h4 {
+  margin: 0 0 6px;
+  font-size: calc(14px * var(--fs-scale));
+  color: var(--ink-2);
+}
+
+.review-current p {
+  margin: 4px 0;
+  font-size: calc(13px * var(--fs-scale));
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.review-quality {
+  margin-left: 8px;
+  font-weight: 700;
+}
+
+/* 质量配色：最佳翡翠、好棋鎏金、欠妥琥珀、失误橙、漏招朱砂 */
+.review-quality.best, .review-move-quality.best { color: var(--success); }
+.review-quality.good, .review-move-quality.good { color: var(--gold-2); }
+.review-quality.inaccuracy, .review-move-quality.inaccuracy { color: #d8b26e; }
+.review-quality.mistake, .review-move-quality.mistake { color: #e89a6c; }
+.review-quality.blunder, .review-move-quality.blunder { color: var(--danger); }
+
+/* 逐手质量列表 */
+.review-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.review-list-head h4 {
+  margin: 0;
+  font-size: calc(14px * var(--fs-scale));
+  color: var(--ink-2);
+}
+
+.review-filter {
+  display: flex;
+  gap: 6px;
+}
+
+.review-filter-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: calc(12px * var(--fs-scale));
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.review-filter-btn.active {
+  background: rgba(200, 164, 92, 0.14);
+  border-color: var(--gold-border);
+  color: var(--gold-2);
+}
+
+.review-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* 列表项用 button 渲染（键盘可达）：重置原生样式，保留全局 .review-move-item 布局 */
+.review-view button.review-move-item {
+  width: 100%;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.review-view button.review-move-item:hover {
+  background: var(--bg-2);
+}
+
+.review-view button.review-move-item.active {
+  background: rgba(200, 164, 92, 0.14);
+}
+
+.review-view button.review-move-item.active:hover {
+  background: rgba(200, 164, 92, 0.2);
+}
+
+.review-move-cn {
+  min-width: 76px;
+  font-size: calc(13px * var(--fs-scale));
+}
+
+.review-move-cn.red { color: var(--red-side); }
+.review-move-cn.black { color: var(--black-side); }
+
+.review-move-loss {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: calc(12px * var(--fs-scale));
+}
+
+.review-empty {
+  margin: 24px 0;
+  font-size: calc(14px * var(--fs-scale));
+  color: var(--ink-3);
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .review-title {
+    font-size: calc(15px * var(--fs-scale));
+  }
+
+  .review-controls {
+    flex-wrap: wrap;
+  }
+
+  .review-move-list {
+    max-height: 260px;
+  }
+}

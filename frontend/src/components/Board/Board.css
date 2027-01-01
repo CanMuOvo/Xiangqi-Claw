@@ -4,8 +4,8 @@
   user-select: none;
   touch-action: none;
   /* 固定长宽比（SVG viewBox ≈ 0.9），宽度取「容器宽」与「视口可用高推导」的较小值：
-     棋盘在页面内最大布满，同时不超出视口高度（避免大屏/单栏下过高需要滚动） */
-  max-width: min(100%, calc((100vh - 180px) * 0.9));
+     棋盘在页面内最大布满，同时不超出视口高度（--board-fit 定义见 index.css） */
+  max-width: min(100%, var(--board-fit));
 }
 
 /* 装饰元素不拦截点击，避免挡住走棋目标格 */
@@ -17,6 +17,8 @@
 .xiangqi-board .arrow-from-ring,
 .xiangqi-board .target-dot,
 .xiangqi-board .target-capture,
+.xiangqi-board .captured-piece,
+.xiangqi-board .capture-impact-ring,
 .xiangqi-board .best-move-arrow {
   pointer-events: none;
 }
@@ -51,18 +53,20 @@
   opacity: 0.65;
 }
 
+/* 棋子釉色/字色/投影由主题变量驱动（themeVars 注入 svg 根节点），
+   兜底值为经典木纹主题，保证变量缺失时仍是完整视觉 */
 .piece-bg-red {
-  fill: #fef3c7;
-  stroke: #991b1b;
+  fill: var(--piece-face, #fef3c7);
+  stroke: var(--piece-red, #991b1b);
   stroke-width: 2;
-  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.3));
+  filter: drop-shadow(1px 2px 2px var(--piece-shadow, rgba(0, 0, 0, 0.3)));
 }
 
 .piece-bg-black {
-  fill: #fef3c7;
-  stroke: #1e3a5f;
+  fill: var(--piece-face, #fef3c7);
+  stroke: var(--piece-black, #1e3a5f);
   stroke-width: 2;
-  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.3));
+  filter: drop-shadow(1px 2px 2px var(--piece-shadow, rgba(0, 0, 0, 0.3)));
 }
 
 .piece-inner-ring {
@@ -72,14 +76,22 @@
   opacity: 0.3;
 }
 
+/* 霓虹棋子光晕：外圈柔光（颜色随棋子字色），赛博/极光主题 */
+.piece-glow-halo {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  opacity: 0.4;
+}
+
 .piece-text-red {
-  fill: #991b1b;
+  fill: var(--piece-red, #991b1b);
   font-family: 'KaiTi', 'STKaiti', 'SimSun', serif;
   pointer-events: none;
 }
 
 .piece-text-black {
-  fill: #1e3a5f;
+  fill: var(--piece-black, #1e3a5f);
   font-family: 'KaiTi', 'STKaiti', 'SimSun', serif;
   pointer-events: none;
 }
@@ -124,10 +136,10 @@
   fill: rgba(0, 0, 0, 0.16);
 }
 
-/* 选中棋子金色呼吸光环 */
+/* 选中棋子呼吸光环（颜色随主题） */
 .piece-glow-ring {
   fill: none;
-  stroke: rgba(232, 202, 130, 0.9);
+  stroke: var(--select-color, rgba(232, 202, 130, 0.9));
   stroke-width: 2.5;
   transform-box: fill-box;
   transform-origin: center;
@@ -144,22 +156,35 @@
   filter: drop-shadow(2px 4px 5px rgba(0, 0, 0, 0.4));
 }
 
-/* 天天象棋风格：起子格白点+圆环，落子格白色细光环 */
+/* 被吃子"飞离"幽灵：位移/缩放/旋转/透明度由滑行进度逐帧内联驱动，
+   这里只补投影增强立体感；不加 transform 过渡以免与逐帧插值打架 */
+.captured-piece {
+  filter: drop-shadow(2px 4px 5px rgba(0, 0, 0, 0.4));
+}
+
+/* 吃子落点冲击波：短暂扩散的光环，颜色随主题吃子色 */
+.capture-impact-ring {
+  fill: none;
+  stroke: var(--capture-color, rgba(185, 28, 28, 0.6));
+  stroke-width: 3;
+}
+
+/* 天天象棋风格：起子格实心点+圆环，落子格细光环（颜色随主题，浅色棋面用深色标记） */
 .lm-from-dot {
-  fill: #ffffff;
+  fill: var(--lm-color, #ffffff);
   opacity: 0.9;
 }
 
 .lm-from-ring {
   fill: none;
-  stroke: #ffffff;
+  stroke: var(--lm-color, #ffffff);
   stroke-width: 1.5;
   opacity: 0.75;
 }
 
 .lm-to-ring {
   fill: none;
-  stroke: #ffffff;
+  stroke: var(--lm-color, #ffffff);
   stroke-width: 2;
   opacity: 0.85;
   transform-box: fill-box;
@@ -184,12 +209,12 @@
 }
 
 .target-dot {
-  fill: rgba(34, 197, 94, 0.6);
+  fill: var(--target-color, rgba(21, 128, 61, 0.65));
 }
 
 .target-capture {
   fill: none;
-  stroke: rgba(239, 68, 68, 0.6);
+  stroke: var(--capture-color, rgba(185, 28, 28, 0.6));
   stroke-width: 3;
 }
 

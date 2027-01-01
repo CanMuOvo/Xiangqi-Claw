@@ -198,10 +198,6 @@ export function generateLegalMoves(pos: Position): { from: Square; to: Square }[
       if (p === null || pieceColor(p) !== turn) continue;
       const targets = generatePieceMoves(board, r, c, p);
       for (const to of targets) {
-        // 将不能作为目标被吃（只能被将军/将死）；仅"将"的飞将特例可吃对方将
-        const targetPiece = board[to.row][to.col];
-        const isKingMove = p === 'K' || p === 'k';
-        if ((targetPiece === 'k' || targetPiece === 'K') && !isKingMove) continue;
         const newBoard = board.map(row => [...row]);
         newBoard[to.row][to.col] = newBoard[r][c];
         newBoard[r][c] = null;
@@ -227,15 +223,15 @@ export function isLegalMove(pos: Position, from: Square, to: Square): boolean {
 }
 
 export function isCheckmate(pos: Position): boolean {
-  // 对方无将（被飞将吃掉）视为将死
-  const opponent: Side = pos.turn === 'w' ? 'b' : 'w';
-  if (!findKing(pos.board, opponent)) return true;
+  // 被吃将后轮到无将方行棋：这是将死，不是困毙，胜方为对方。
+  if (!findKing(pos.board, pos.turn)) return true;
   if (!isInCheck(pos)) return false;
   return generateLegalMoves(pos).length === 0;
 }
 
 export function isStalemate(pos: Position): boolean {
-  if (isInCheck(pos)) return false;
+  // 无将局面只能归类为将死，避免同时被判定成困毙。
+  if (!findKing(pos.board, pos.turn) || isInCheck(pos)) return false;
   return generateLegalMoves(pos).length === 0;
 }
 

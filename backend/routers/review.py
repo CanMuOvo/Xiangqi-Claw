@@ -2,128 +2,137 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from fastapi import APIRouter, HTTPException
+from openai import APIStatusError
 
 from backend.engine.manager import get_engine
-from backend.models.schemas import GameRecord, GameReview, ReviewMove
+from backend.models.schemas import (
+    MAX_REVIEW_MOVES,
+    GameRecord,
+    GameReview,
+    ReviewMove,
+    ReviewSummaryRequest,
+    ReviewSummaryResponse,
+    Side,
+)
+from backend.services.evaluation import EvaluationUnavailableError, require_result_score
 from backend.services.llm import classify_quality_simple, generate_game_summary
-from backend.services.openai_client import get_openai_client
+from backend.services.notation import apply_uci
+from backend.services.rules import parse_fen
+from backend.services.openai_client import get_openai_client, llm_failure_detail
 
 router = APIRouter(prefix="/api/review", tags=["review"])
+logger = logging.getLogger(__name__)
 
 
-def _apply_move_to_fen(fen: str, move: str) -> str:
-    """Minimal FEN update: just flip the side to move.
+def _apply_move_to_fen(fen: str, move: str):
+    """Validate and apply one move; malformed or illegal moves return None."""
+    return apply_uci(fen, move)
 
-    Full FEN update requires a rule engine; the frontend handles accurate
-    board state. This gives us a rough FEN for sequential engine queries.
-    """
-    parts = fen.split()
-    board = parts[0]
 
-    from_file = ord(move[0]) - ord("a")
-    from_rank = int(move[1])
-    to_file = ord(move[2]) - ord("a")
-    to_rank = int(move[3])
-
-    rows = board.split("/")
-    rows.reverse()  # index 0 = rank 0
-
-    def expand(row: str) -> list[str]:
-        out: list[str] = []
-        for ch in row:
-            if ch.isdigit():
-                out.extend(["1"] * int(ch))
-            else:
-                out.append(ch)
-        return out
-
-    def compress(cells: list[str]) -> str:
-        result = []
-        empty = 0
-        for c in cells:
-            if c == "1":
-                empty += 1
-            else:
-                if empty:
-                    result.append(str(empty))
-                    empty = 0
-                result.append(c)
-        if empty:
-            result.append(str(empty))
-        return "".join(result)
-
-    expanded = [expand(r) for r in rows]
-    piece = expanded[from_rank][from_file]
-    expanded[from_rank][from_file] = "1"
-    expanded[to_rank][to_file] = piece
-
-    rows_out = [compress(r) for r in expanded]
-    rows_out.reverse()
-    new_board = "/".join(rows_out)
-
-    side = "b" if parts[1] == "w" else "w"
-    rest = parts[2:] if len(parts) > 2 else ["- -", "0", "1"]
-    return f"{new_board} {side} {' '.join(rest)}"
+def prepare_review_fens(fen: str, moves: list[str]) -> list[str]:
+    """Validate the complete record before starting any engine work."""
+    if len(moves) > MAX_REVIEW_MOVES:
+        raise ValueError(f"棋谱最多支持 {MAX_REVIEW_MOVES} 手")
+    parse_fen(fen)
+    fens = [fen]
+    current_fen = fen
+    for index, move in enumerate(moves, 1):
+        new_fen = _apply_move_to_fen(current_fen, move)
+        if not new_fen:
+            raise ValueError(f"第 {index} 手走法格式错误或不符合象棋规则：{move}")
+        fens.append(new_fen)
+        current_fen = new_fen
+    return fens
 
 
 @router.post("/analyse", response_model=GameReview)
 async def review_game(record: GameRecord):
-    engine = await get_engine()
-    review_moves: list[ReviewMove] = []
-    current_fen = record.fen
-    moves_data: list[dict] = []
+    moves = record.moves[:record.max_moves] if record.max_moves > 0 else record.moves
+    try:
+        fens = prepare_review_fens(record.fen, moves)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    review_moves: list[ReviewMove] = []
+    moves_data: list[dict] = []
     red_losses: list[int] = []
     black_losses: list[int] = []
 
-    for i, move in enumerate(record.moves):
-        fen_before = current_fen
-        result = await engine.analyse(current_fen, depth=16, multipv=1)
-        best_move = result.best_move
-        best_score = result.lines[0].score_cp if result.lines else 0
-
-        # Get score after user's actual move
-        fen_after = _apply_move_to_fen(current_fen, move)
-        user_result = await engine.analyse(fen_after, depth=14, multipv=1)
-        user_score = -(user_result.lines[0].score_cp if user_result.lines else 0)
-
-        score_loss = max(0, best_score - user_score)
-        quality = classify_quality_simple(score_loss)
-
-        review_move = ReviewMove(
-            move=move,
-            fen_before=fen_before,
-            fen_after=fen_after,
-            score_cp=user_score,
-            best_move=best_move,
-            best_score_cp=best_score,
-            quality=quality,
-            explanation="",
+    try:
+        engine = await get_engine() if moves else None
+        current_result = (
+            await engine.analyse(record.fen, depth=record.depth, multipv=1)
+            if engine else None
         )
-        review_moves.append(review_move)
-        moves_data.append({"move": move, "quality": quality, "score_loss": score_loss})
 
-        if i % 2 == 0:
-            red_losses.append(score_loss)
-        else:
-            black_losses.append(score_loss)
+        # Reuse each after-move result as the next position's before-move result:
+        # N moves require N+1 analyses rather than 2N.
+        for index, move in enumerate(moves):
+            fen_before = fens[index]
+            fen_after = fens[index + 1]
+            best_move = current_result.best_move
+            best_score = require_result_score(current_result, fen_before)
 
-        current_fen = fen_after
+            user_result = await engine.analyse(fen_after, depth=record.depth, multipv=1)
+            user_score = -require_result_score(user_result, fen_after)
+            # 与引擎首选完全一致：直接判最佳且分差为 0，避免两次搜索的噪声造成“同一步还有差距”
+            is_best = bool(best_move) and best_move != "(none)" and move == best_move
+            raw_loss = max(0, best_score - user_score)
+            if is_best:
+                score_loss = 0
+                quality = "best"
+            elif raw_loss <= 15:
+                # 与引擎首选在搜索噪声内等价：按好棋处理且不显示无意义的小分差
+                score_loss = 0
+                quality = "good"
+            else:
+                score_loss = raw_loss
+                quality = classify_quality_simple(score_loss)
+            side = fen_before.split()[1]
+
+            review_moves.append(ReviewMove(
+                move=move,
+                fen_before=fen_before,
+                fen_after=fen_after,
+                score_cp=user_score,
+                best_move=best_move,
+                best_score_cp=best_score,
+                quality=quality,
+                explanation="",
+                score_loss=score_loss,
+                side=Side(side),
+            ))
+            moves_data.append({
+                "move": move, "quality": quality, "score_loss": score_loss, "side": side,
+            })
+            if side == "w":
+                red_losses.append(score_loss)
+            else:
+                black_losses.append(score_loss)
+            current_result = user_result
+    except EvaluationUnavailableError as exc:
+        logger.warning("review received no usable engine evaluation: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("review engine analysis failed")
+        raise HTTPException(status_code=502, detail="复盘引擎分析失败") from exc
 
     def accuracy(losses: list[int]) -> float:
         if not losses:
             return 100.0
-        avg_loss = sum(losses) / len(losses)
-        return max(0.0, min(100.0, 100.0 - avg_loss / 3.0))
+        average_loss = sum(losses) / len(losses)
+        return max(0.0, min(100.0, 100.0 - average_loss / 3.0))
 
     summary = ""
-    if os.environ.get("OPENAI_API_KEY"):
+    if record.include_summary and moves and os.environ.get("OPENAI_API_KEY"):
         try:
             summary = await generate_game_summary(moves_data, get_openai_client())
         except Exception:
+            logger.exception("review summary generation failed")
             summary = "无法生成总结"
 
     return GameReview(
@@ -131,4 +140,25 @@ async def review_game(record: GameRecord):
         summary=summary,
         red_accuracy=round(accuracy(red_losses), 1),
         black_accuracy=round(accuracy(black_losses), 1),
+        depth=record.depth,
+        total_moves=len(record.moves),
     )
+
+
+@router.post("/summary", response_model=ReviewSummaryResponse)
+async def review_summary(req: ReviewSummaryRequest):
+    """复盘完成后手动触发 AI 总结：只消费逐手统计，不重跑引擎分析。"""
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise HTTPException(status_code=400, detail="未配置 OpenAI API Key")
+    if len(req.moves) > MAX_REVIEW_MOVES:
+        raise HTTPException(status_code=400, detail=f"棋谱最多支持 {MAX_REVIEW_MOVES} 手")
+
+    moves_data = [m.model_dump() for m in req.moves]
+    try:
+        summary = await generate_game_summary(moves_data, get_openai_client())
+    except APIStatusError as exc:
+        raise HTTPException(status_code=502, detail=llm_failure_detail(exc)) from exc
+    except Exception as exc:
+        logger.exception("review summary generation failed")
+        raise HTTPException(status_code=502, detail="AI 总结生成失败，请稍后重试") from exc
+    return ReviewSummaryResponse(summary=summary)

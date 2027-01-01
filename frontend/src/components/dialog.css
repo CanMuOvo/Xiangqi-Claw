@@ -1,0 +1,120 @@
+/* 弹窗通用骨架：overlay / card / title / actions / btn。
+   各弹窗只以自身作用域类（.vs-dialog / .theme-dialog）覆盖尺寸差异，
+   不再各自定义全局 .dialog-card，避免后加载的样式级联覆盖先加载的弹窗 */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 15, 0.68);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  z-index: 100;
+  animation: overlay-in 0.2s ease;
+}
+
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.dialog-card {
+  background: linear-gradient(170deg, rgba(30, 38, 60, 0.98), rgba(14, 18, 30, 0.98));
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  padding: 22px;
+  width: min(400px, calc(100vw - 40px));
+  /* 矮屏（手机横屏）下卡片内部滚动，不顶出视口 */
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  animation: card-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: calc(18px * var(--fs-scale));
+  font-weight: 700;
+  font-family: var(--serif);
+  letter-spacing: 0.08em;
+  color: var(--gold-2);
+}
+
+.dialog-hint {
+  margin: 0;
+  font-size: calc(12px * var(--fs-scale));
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.dialog-btn {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 9px;
+  font-size: calc(14px * var(--fs-scale));
+  cursor: pointer;
+  transition: filter 0.15s, background 0.15s;
+}
+
+.dialog-btn:hover {
+  filter: brightness(1.1);
+}
+
+.dialog-btn.cancel {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+
+.dialog-btn.cancel:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  filter: none;
+}
+
+.dialog-btn.confirm {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(200, 164, 92, 0.25);
+}
+
+.dialog-btn.confirm:hover {
+  box-shadow: 0 4px 20px rgba(200, 164, 92, 0.4);
+}
+
+/* 触摸设备：弹窗按钮与选项达到 44px 触控目标 */
+@media (max-width: 960px) {
+  .dialog-btn {
+    min-height: 44px;
+  }
+
+  .diff-option {
+    min-height: 48px;
+  }
+
+  .side-card {
+    min-height: 56px;
+  }
+
+  .theme-option {
+    min-height: 48px;
+  }
+}

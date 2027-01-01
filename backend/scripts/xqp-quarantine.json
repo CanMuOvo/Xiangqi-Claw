@@ -1,0 +1,1223 @@
+[
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第007局 春雷惊蛰",
+   "result": "1-0",
+   "fen": "cnn1r4/3KAr3/2NA5/2P2c3/9/9/7RC/2Pab4/1P1k5/3a2b2 w - - 0 1",
+   "moves": [
+    "h3h1",
+    "f6f1",
+    "h1f1",
+    "f8f1",
+    "b1c1",
+    "d1e1",
+    "i3e3",
+    "e2c4",
+    "e3e9",
+    "c4e2",
+    "e8d9",
+    "e2c4",
+    "d7e8",
+    "c4e2",
+    "e8f7",
+    "e2c4",
+    "c7e6",
+    "c4e2",
+    "e6c5",
+    "e2c4",
+    "c5e4",
+    "c4e2",
+    "e4d2",
+    "e2c4",
+    "d2e4",
+    "c4e2",
+    "e4g3",
+    "e2c4",
+    "c1d1",
+    "e1e0",
+    "d1d0",
+    "e0e1",
+    "g3e2",
+    "e1e2",
+    "c2d2",
+    "e2e1",
+    "d9e8",
+    "c4e2",
+    "d2e2"
+   ]
+  },
+  "reason": "illegal move #5 b1c1"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第020局 推强扶弱",
+   "result": "1-0",
+   "fen": "2bak2r1/4aP2R/2R1b4/6p1p/1Np6/P1C6/9/9/3pr4/5K2c w - - 0 1",
+   "moves": [
+    "i8i9",
+    "h9i9",
+    "c7e7",
+    "c5c4",
+    "b5d6",
+    "e1f1",
+    "f0f1",
+    "i0c0",
+    "e7c7",
+    "e8d7",
+    "c7d7",
+    "i9h9",
+    "d7h7"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第021局 尽善克终",
+   "result": "1-0",
+   "fen": "3ak4/3RaR3/4b3N/6N2/2b6/9/3pP4/B3C1n1B/2rp2r2/4K4 w - - 0 1",
+   "moves": [
+    "f8f9",
+    "e9f9",
+    "g6h8",
+    "f9e9",
+    "i7g8",
+    "e9f9",
+    "g8e7",
+    "f9e9",
+    "e7g8",
+    "e9f9",
+    "d8d9",
+    "f9f8",
+    "h8g6",
+    "f8f7",
+    "d9f9",
+    "e8f9",
+    "g8e9",
+    "f9e8",
+    "e2e8"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第023局 沧海遗珠",
+   "result": "1-0",
+   "fen": "2bnk4/9/b8/2PRp1RN1/9/9/9/1C2B1r2/4p1r2/c1pC1K2c w - - 0 1",
+   "moves": [
+    "g6g9",
+    "g2g9",
+    "h6f7",
+    "e9e8",
+    "d6d8",
+    "e8e7",
+    "d8e8",
+    "e7e8",
+    "f7d6",
+    "e8e7",
+    "d6c8"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第033局 计定千里",
+   "result": "1-0",
+   "fen": "3a1k2C/2R1a2R1/4b3N/8p/2b6/7n1/9/4C3B/3rAr1p1/4KAB1c w - - 0 1",
+   "moves": [
+    "h8h9",
+    "f9f8",
+    "e2e8",
+    "d9e8",
+    "h9h8",
+    "f8f9",
+    "i7h9",
+    "e7g9",
+    "c8c9",
+    "e8d9",
+    "c9d9",
+    "d1d9",
+    "h8e8"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第034局 忙里偷闲",
+   "result": "1-0",
+   "fen": "2b1kaR2/4aR3/3nbP3/3Np4/9/9/4P4/1C2C4/3pAp2r/4KAB1c w - - 0 1",
+   "moves": [
+    "b2b9",
+    "c9a7",
+    "f8e8",
+    "e9e8",
+    "f7f8",
+    "e8f8",
+    "g9g8",
+    "f8f7",
+    "e2e6"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第041局 镇压远庭",
+   "result": "1-0",
+   "fen": "2bak1b2/3Ra4/2N6/2p6/5R3/2C6/9/9/1r1pA4/4KA1rc w - - 0 1",
+   "moves": [
+    "c4e4",
+    "e8d7",
+    "f5e5",
+    "e9f9",
+    "d8f8",
+    "f9f8",
+    "c7d9",
+    "f8f9",
+    "e5f5",
+    "f9e9",
+    "d9e7",
+    "d7e8",
+    "e7g8"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第042局 参辰卯酉",
+   "result": "1-0",
+   "fen": "3ak4/2n1aP3/2P6/6p2/9/6P2/2P6/C1N1BK3/6p2/R1B1r4 w - - 0 1",
+   "moves": [
+    "a2a9",
+    "c8a9",
+    "c0a2",
+    "e0a0",
+    "e2c0"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第044局 近悦远来",
+   "result": "1-0",
+   "fen": "1r4r2/4AK3/5A3/8C/2n6/1R4b1c/6P1N/5P2b/3P1R3/4ka3 w - - 0 1",
+   "moves": [
+    "f1f0",
+    "e0f0",
+    "f2f1",
+    "f0f1",
+    "b4f4",
+    "i4f4",
+    "i6f6",
+    "f4a4",
+    "g3f3",
+    "a4f4",
+    "f3f2",
+    "f1f0",
+    "f2f1",
+    "f0e0",
+    "f1e1"
+   ]
+  },
+  "reason": "illegal move #2 e0f0"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第046局 远交近攻",
+   "result": "1-0",
+   "fen": "3k5/4aN3/2R2a3/5n3/2R6/9/1pP6/B1n1BA1N1/1r2A1p2/c4K3 w - - 0 1",
+   "moves": [
+    "c7c9",
+    "d9d8",
+    "c9c8",
+    "d8d9",
+    "c8e8",
+    "b1b0",
+    "e2c0",
+    "b0c0",
+    "e1d0",
+    "c0d0",
+    "e8e0"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第052局 担雪填井",
+   "result": "1-0",
+   "fen": "r8/9/3K5/2n6/3p5/9/1N2C3N/b1C1bc3/4a1R2/3ak3r w - - 0 1",
+   "moves": [
+    "c2c0",
+    "a2c0",
+    "g1g0",
+    "i0g0",
+    "b3c1",
+    "e0f0",
+    "i3g2",
+    "g0g2",
+    "e3f3"
+   ]
+  },
+  "reason": "illegal move #2 a2c0"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第056局 百川汇海",
+   "result": "1-0",
+   "fen": "5k3/3PP4/b2Pb4/5P1C1/2c6/3p5/2r6/6p2/4r4/CR1K5 w - - 0 1",
+   "moves": [
+    "b0b9",
+    "c5c9",
+    "b9c9",
+    "c3c9",
+    "h6h0",
+    "e1f1",
+    "h0f0",
+    "c9c0",
+    "f0c0",
+    "f1f6",
+    "d8d9"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第058局 中外二圣",
+   "result": "1-0",
+   "fen": "4kab1r/4a4/4b4/CR2R4/8r/2C6/9/9/c3p4/5K3 w - - 0 1",
+   "moves": [
+    "b6b9",
+    "e8d9",
+    "c4c9",
+    "d9e8",
+    "c9c7",
+    "e8d9",
+    "e6e7",
+    "g9e7",
+    "a6e6"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第062局 控告无门",
+   "result": "1-0",
+   "fen": "3ak4/4a4/4cc3/1N1r2CRC/9/9/9/3n1R3/r3p4/3K5 w - - 0 1",
+   "moves": [
+    "h6h9",
+    "f7f9",
+    "f2f9",
+    "e8f9",
+    "g6g9",
+    "f9e8",
+    "g9g5",
+    "e8f9",
+    "b6d7",
+    "d6d7",
+    "i6e6"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第071局 触目惊心",
+   "result": "1-0",
+   "fen": "C3ka1r1/3Ra4/9/5NR2/9/9/9/9/r2p1pc2/4K4 w - - 0 1",
+   "moves": [
+    "d8e8",
+    "f9e8",
+    "f6d7",
+    "e9d9",
+    "d7c9",
+    "a1a9",
+    "g6d6",
+    "d9e9",
+    "c9d7",
+    "e9d9",
+    "d7b6",
+    "d9e9",
+    "b6c8"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第077局 双蝶翻风",
+   "result": "1-0",
+   "fen": "4ka1c1/9/3a5/9/6r1r/9/1RR6/4c4/3p1p3/C3K4 w - - 0 1",
+   "moves": [
+    "c3c9",
+    "e9e8",
+    "b3b8",
+    "e8e7",
+    "a0a7",
+    "d7e8",
+    "c9c7",
+    "e8d7",
+    "c7c6",
+    "d7e8",
+    "b8b7",
+    "e8d7",
+    "c6e6",
+    "e7f7",
+    "b7b6",
+    "d7e8",
+    "e6f6",
+    "f7e7",
+    "b6e6",
+    "e7d7",
+    "e6d6",
+    "d7e7",
+    "f6e6",
+    "e7f7",
+    "d6d7",
+    "f7f8",
+    "e6f6",
+    "e8f7",
+    "f6f7",
+    "f8e8",
+    "f7e7",
+    "e8f8",
+    "d7d8"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第080局 士卒星散",
+   "result": "1-0",
+   "fen": "1r3a3/9/3ak4/5PR2/9/6C2/9/3pp4/3pp4/5K3 w - - 0 1",
+   "moves": [
+    "f6f7",
+    "e7e8",
+    "f7f8",
+    "e8e9",
+    "g6e6",
+    "e9d9",
+    "e6e9",
+    "d9d8",
+    "e9b9",
+    "d7e8",
+    "b9b3",
+    "e2f2",
+    "b3d3",
+    "e8d7",
+    "g4d4",
+    "d7e8",
+    "d4d2",
+    "e8d7",
+    "d3f3",
+    "d7e8",
+    "f3f2",
+    "d1d0",
+    "d2e2"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第085局 骥不称力",
+   "result": "1-0",
+   "fen": "3ak3C/4aP2n/4R3N/8N/9/9/9/9/2rp1p3/4K4 w - - 0 1",
+   "moves": [
+    "f8f9",
+    "e9f9",
+    "e7f7",
+    "e8f7",
+    "i6g7",
+    "f9f8",
+    "g7h9",
+    "i8g9",
+    "i7g6",
+    "f8f9",
+    "h9g7"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "适情雅趣·卷一"
+  ],
+  "book": {
+   "title": "第088局 边卒成功",
+   "result": "1-0",
+   "fen": "4k4/C4R3/9/9/9/5R2P/4r4/4B3B/4p2r1/5K3 w - - 0 1",
+   "moves": [
+    "f8f9",
+    "e9e8",
+    "f4f8",
+    "e8e7",
+    "f9e9",
+    "e7d7",
+    "e9g9",
+    "e3e2",
+    "a8e8",
+    "e1f1",
+    "f8f1",
+    "h1f1",
+    "f0f1",
+    "e2e8",
+    "g9c9",
+    "e8b8",
+    "c9c4",
+    "b8b5",
+    "c4d4",
+    "d7e7",
+    "d4e4",
+    "e7d7",
+    "f1e1",
+    "b5d5",
+    "i4i5"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "四大名局"
+  ],
+  "book": {
+   "title": "野马操田",
+   "result": "0-1",
+   "fen": "2bak4/4a4/4b4/p8/6NRR/2B6/1rP1P3P/3pB4/4p4/3K5 w - - 0 1",
+   "moves": [
+    "i5i9",
+    "e7g9",
+    "i9g9",
+    "e8f9",
+    "g5f7",
+    "e9e8",
+    "f7d6",
+    "e8d8",
+    "g9g8",
+    "d9e8",
+    "d6f7",
+    "d8d7",
+    "f7e5",
+    "d7d8",
+    "e5c6",
+    "d8d9",
+    "h5d5",
+    "d9e9",
+    "e2c0",
+    "b3c3",
+    "c4a2",
+    "e1d1",
+    "d0e0",
+    "c3e3",
+    "e0f0",
+    "d1e1",
+    "d5f5",
+    "e3i3",
+    "g8g0",
+    "d2d1",
+    "c6e5",
+    "d1d0",
+    "e5f7",
+    "e8f7",
+    "f5e5",
+    "f7e8",
+    "e5e1",
+    "i3f3",
+    "e1f1",
+    "d0e0",
+    "f0e0",
+    "f3f1",
+    "g0g6",
+    "a6a5",
+    "g6a6",
+    "f1f5",
+    "c0e2"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "杀法",
+   "四大名局"
+  ],
+  "book": {
+   "title": "野马操田（《竹香斋》之“大车马”局）",
+   "result": "0-1",
+   "fen": "2bak4/4a4/4b4/9/6NRR/2B6/1rP1P3P/3pB4/4p4/3K5 w - - 0 1",
+   "moves": [
+    "i5i9",
+    "e7g9",
+    "i9g9",
+    "e8f9",
+    "g5f7",
+    "e9e8",
+    "f7d6",
+    "e8d8",
+    "d6f7",
+    "d8e8",
+    "f7d6",
+    "e8d8",
+    "g9g8",
+    "d9e8",
+    "d6f7",
+    "d8d7",
+    "f7e5",
+    "d7d8",
+    "e5c6",
+    "d8d9",
+    "h5d5",
+    "d9e9",
+    "e2c0",
+    "b3c3",
+    "c4a2",
+    "e1d1",
+    "d0e0",
+    "c3e3",
+    "e0f0",
+    "d1e1",
+    "d5f5",
+    "e3i3",
+    "g8g0",
+    "d2d1",
+    "c6e5",
+    "i3i2",
+    "e5d7",
+    "e9d9",
+    "d7b6",
+    "i2d2",
+    "g0g1",
+    "d9e9",
+    "b6c8",
+    "d2d8",
+    "f5d5",
+    "d8c8",
+    "d5d1",
+    "e1d1",
+    "g1d1"
+   ]
+  },
+  "reason": "decisive mate puzzle ends without mate"
+ },
+ {
+  "path": [
+   "中局",
+   "1.运子战术"
+  ],
+  "book": {
+   "title": "015",
+   "result": "1-0",
+   "fen": "9/3KA4/3A5/9/2r1p4/2b6/8R/3P5/5k3/9 w - - 0 1",
+   "moves": [
+    "i3f3",
+    "f1e1",
+    "f3c3",
+    "e1f1",
+    "d2e2"
+   ]
+  },
+  "reason": "illegal move #2 f1e1"
+ },
+ {
+  "path": [
+   "中局",
+   "16.反击战术"
+  ],
+  "book": {
+   "title": "498",
+   "result": "1-0",
+   "fen": "5r3/6cc1/3K4B/6p2/2P5P/P5N2/5C3/4R4/9/5k3 w - - 0 1",
+   "moves": [
+    "d7e7",
+    "f9e9",
+    "e7d7",
+    "e9d9",
+    "d7e7"
+   ]
+  },
+  "reason": "illegal move #1 d7e7"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "兵类（共28局）"
+  ],
+  "book": {
+   "title": "第17局 双兵巧胜单马",
+   "result": "1-0",
+   "fen": "9/5K3/9/9/9/4n4/5P3/9/2P1k4/9 w - - 0 1",
+   "moves": [
+    "f8e8",
+    "e1f1",
+    "c1d1",
+    "e4f6",
+    "e8f8",
+    "f6d7",
+    "f8f9",
+    "d7f6",
+    "f3e3",
+    "f1f2",
+    "d1e1"
+   ]
+  },
+  "reason": "illegal move #1 f8e8"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "双炮类（共10局）"
+  ],
+  "book": {
+   "title": "第123局 双炮双相胜双象",
+   "result": "1-0",
+   "fen": "9/4C4/5K3/9/2B3B2/9/9/4b4/3kC4/6b2 w - - 0 1",
+   "moves": [
+    "e1f1",
+    "d1d0",
+    "f7e7",
+    "e2g4",
+    "e8g8",
+    "g4i2",
+    "f1f9",
+    "g0e2",
+    "f9d9",
+    "i2g4",
+    "g8d8",
+    "d0e0",
+    "e7d7",
+    "e2g0",
+    "d8e8",
+    "g0i2",
+    "d9e9",
+    "e0f0",
+    "d7e7",
+    "f0f1",
+    "e8f8",
+    "g4e2",
+    "e9e2",
+    "f1e1",
+    "e2e3",
+    "e1e0",
+    "e7d7",
+    "e0e1",
+    "e3e9",
+    "e1e0",
+    "f8e8",
+    "e0f0",
+    "d7e7"
+   ]
+  },
+  "reason": "illegal move #2 d1d0"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "双炮类（共10局）"
+  ],
+  "book": {
+   "title": "第125局 双炮双相胜士象全（二）",
+   "result": "1-0",
+   "fen": "9/9/4K4/9/2B3B2/2b6/C8/9/3Ca4/2b1ka3 w - - 0 1",
+   "moves": [
+    "a3d3",
+    "c4a2",
+    "d3d9",
+    "a2c4",
+    "d1d3",
+    "c0e2",
+    "d9e9",
+    "e2g0",
+    "d3d8",
+    "e0d0",
+    "e9d9",
+    "d0e0",
+    "e7d7",
+    "e1f2",
+    "d8e8",
+    "e0e1",
+    "d9e9",
+    "e1f1",
+    "d7e7",
+    "c4e2",
+    "e8e2",
+    "f1e1",
+    "e7d7",
+    "e1f1",
+    "e2e8",
+    "f2e1",
+    "e8f8",
+    "e1d2",
+    "d7e7"
+   ]
+  },
+  "reason": "illegal move #2 c4a2"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "炮兵类（共32局）"
+  ],
+  "book": {
+   "title": "第104局 炮高兵单士相巧胜士象全（一）",
+   "result": "1-0",
+   "fen": "9/4C4/3ABK3/9/9/6b2/4P4/9/4a4/3ak1b2 w - - 0 1",
+   "moves": [
+    "e7g5",
+    "g4i2",
+    "e3f3",
+    "e0f0",
+    "f7e7",
+    "i2g4",
+    "e8g8",
+    "g0i2",
+    "g8f8",
+    "f0e0",
+    "f3f2",
+    "i2g0",
+    "f8f3",
+    "g0i2",
+    "f2f1",
+    "i2g0",
+    "f3a3",
+    "g4e2",
+    "a3e3",
+    "g0i2",
+    "e7f7"
+   ]
+  },
+  "reason": "illegal move #1 e7g5"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "炮兵类（共32局）"
+  ],
+  "book": {
+   "title": "第105局 炮高兵单士相巧胜士象全（二）",
+   "result": "1-0",
+   "fen": "9/9/3K1A3/9/6B2/9/6PC1/4b4/4a4/2b1ka3 w - - 0 1",
+   "moves": [
+    "h3h0",
+    "e2g0",
+    "g3g2",
+    "c0e2",
+    "g2g1",
+    "e1f2",
+    "d7e7",
+    "f2e1",
+    "g1f1",
+    "e1f2",
+    "f7e8",
+    "f2e1",
+    "e8d7",
+    "e1f2",
+    "f1f0",
+    "e0e1",
+    "f0g0",
+    "e1d1",
+    "h0h9",
+    "f2e1",
+    "h9e9"
+   ]
+  },
+  "reason": "illegal move #2 e2g0"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "炮兵类（共32局）"
+  ],
+  "book": {
+   "title": "第108局 炮高兵相巧胜士象全",
+   "result": "1-0",
+   "fen": "9/4K4/9/9/6B2/6b2/2P4C1/3k1a2b/4a4/9 w - - 0 1",
+   "moves": [
+    "h3h1",
+    "e1f0",
+    "c3d3",
+    "d2d1",
+    "h1h6",
+    "f2e1",
+    "h6d6",
+    "e1d2",
+    "d6d2",
+    "f0e1",
+    "d2b2",
+    "i2g0",
+    "b2b9",
+    "d1d0",
+    "b9d9",
+    "d0e0",
+    "d9e9",
+    "g4e2",
+    "e8f8",
+    "g0i2",
+    "d3d2",
+    "i2g4",
+    "d2d1",
+    "g4i2",
+    "e9e1",
+    "i2g4",
+    "e1h1",
+    "g4i2",
+    "h1h9",
+    "i2g4",
+    "h9e9",
+    "e2g0",
+    "g5e7",
+    "g0e2",
+    "f8f7",
+    "g4i2",
+    "e9e2"
+   ]
+  },
+  "reason": "illegal move #2 e1f0"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "炮类（共8局）"
+  ],
+  "book": {
+   "title": "第81局 炮士难胜双低卒",
+   "result": "1/2-1/2",
+   "fen": "2p6/3KA1p2/9/9/9/9/4C4/9/9/5k3 w - - 0 1",
+   "moves": [
+    "e8f7",
+    "f0e0",
+    "e3e9",
+    "g8g9",
+    "f7e8",
+    "e0f0",
+    "d8d7",
+    "f0f1",
+    "d7e7",
+    "g9f9",
+    "e8f9",
+    "c9d9",
+    "e9e8",
+    "d9e9"
+   ]
+  },
+  "reason": "illegal move #1 e8f7"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "炮类（共8局）"
+  ],
+  "book": {
+   "title": "第82局 炮双士胜卒象",
+   "result": "1-0",
+   "fen": "9/3KA4/5A3/2p6/9/9/8C/9/4k4/2b6 w - - 0 1",
+   "moves": [
+    "i3i9",
+    "c6d6",
+    "i9d9",
+    "d6c6",
+    "d8d7",
+    "c0e2",
+    "d7e7",
+    "c6d6",
+    "e8d7",
+    "d6e6",
+    "e7e8",
+    "e6f6",
+    "d9f9",
+    "f6e6",
+    "f9e9",
+    "e6d6",
+    "e8e7",
+    "e1f1",
+    "e9e2",
+    "d6e6",
+    "e7e8",
+    "e6f6",
+    "e2b2",
+    "f6f7",
+    "b2b7",
+    "f7f8",
+    "e8d8",
+    "f1e1",
+    "b7b8"
+   ]
+  },
+  "reason": "illegal move #2 c6d6"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "炮类（共8局）"
+  ],
+  "book": {
+   "title": "第84局 炮士相难胜单士象",
+   "result": "1/2-1/2",
+   "fen": "9/9/4KA3/9/6B2/9/9/4b4/4a1C2/4k4 w - - 0 1",
+   "moves": [
+    "g1h1",
+    "e0f0",
+    "h1h9",
+    "e1f2",
+    "h9f9",
+    "f0f1",
+    "f7e8",
+    "f2e1",
+    "f9e9",
+    "e2c4",
+    "e8d7",
+    "e1d2",
+    "g5i7",
+    "c4a2",
+    "d7e8",
+    "d2e1",
+    "e8f7",
+    "e1f2",
+    "e9f9",
+    "a2c4"
+   ]
+  },
+  "reason": "illegal move #2 e0f0"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "炮类（共8局）"
+  ],
+  "book": {
+   "title": "第86局 炮双士巧胜单马",
+   "result": "1-0",
+   "fen": "9/5K3/3A1A3/9/6n2/9/8C/9/9/3k5 w - - 0 1",
+   "moves": [
+    "f8e8",
+    "g5e6",
+    "i3i9",
+    "e6c7",
+    "i9c9",
+    "d0d1",
+    "c9c8",
+    "c7b5",
+    "c8d8",
+    "b5d6",
+    "d8d6"
+   ]
+  },
+  "reason": "illegal move #1 f8e8"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "车炮类（共18局）"
+  ],
+  "book": {
+   "title": "第271局 车炮占中巧胜车士（一）",
+   "result": "1-0",
+   "fen": "9/4K4/3C5/9/3R5/9/9/9/r3a4/4k4 w - - 0 1",
+   "moves": [
+    "d5h5",
+    "e0d0",
+    "h5h0",
+    "d0d1",
+    "h0e0",
+    "d1d2",
+    "d7f7",
+    "a1c1",
+    "f7f1"
+   ]
+  },
+  "reason": "illegal move #2 e0d0"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "车炮类（共18局）"
+  ],
+  "book": {
+   "title": "第272局 车炮占中巧胜车士（二）",
+   "result": "1-0",
+   "fen": "9/4K4/3C5/9/7R1/9/9/9/r3a4/5k3 w - - 0 1",
+   "moves": [
+    "h5f5",
+    "f0e0",
+    "d7e7",
+    "e1d2",
+    "f5e5",
+    "e0d0",
+    "e5d5",
+    "a1d1",
+    "e7d7",
+    "d1e1",
+    "d5e5",
+    "d0e0",
+    "d7e7"
+   ]
+  },
+  "reason": "illegal move #2 f0e0"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "车类（共50局）"
+  ],
+  "book": {
+   "title": "第157局 一车巧胜双卒双象",
+   "result": "1-0",
+   "fen": "9/4K4/9/1pp6/8R/9/9/4b4/9/3k2b2 w - - 0 1",
+   "moves": [
+    "i5d5",
+    "d0e0",
+    "e8e9",
+    "g0i2",
+    "e9d9",
+    "e0e1",
+    "d5d1",
+    "e1e0",
+    "d1d0",
+    "e0e1",
+    "d9e9",
+    "i2g4",
+    "e9e8",
+    "g4i2",
+    "d0i0",
+    "i2g4",
+    "i0i5",
+    "c6d6",
+    "i5e5",
+    "b6c6",
+    "e5e4",
+    "e1d1",
+    "e4d4",
+    "d1e1",
+    "d4g4"
+   ]
+  },
+  "reason": "illegal move #2 d0e0"
+ },
+ {
+  "path": [
+   "残局",
+   "《象棋实用残局》第一集",
+   "车马类（共14局）"
+  ],
+  "book": {
+   "title": "第249局 车马士胜车双士",
+   "result": "1-0",
+   "fen": "5r3/4K4/3A5/9/9/9/1N5R1/3a5/4a4/3k5 w - - 0 1",
+   "moves": [
+    "h3h0",
+    "d0d1",
+    "h0c0",
+    "f9f3",
+    "b3c5",
+    "e1f2",
+    "c0c1",
+    "d1d0",
+    "c1c2",
+    "d0d1",
+    "e8d8",
+    "f3a3",
+    "d7e8",
+    "f2e1",
+    "c2c1",
+    "d1d0",
+    "c1e1"
+   ]
+  },
+  "reason": "illegal move #2 d0d1"
+ }
+]

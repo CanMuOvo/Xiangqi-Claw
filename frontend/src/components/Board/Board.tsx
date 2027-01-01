@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Board as BoardType, PieceChar, Square } from '../../lib/fen';
 import { isRedPiece } from '../../lib/fen';
-import { BOARD_THEMES, type BoardTheme } from '../../lib/boardThemes';
+import { BOARD_THEMES, themeVars, type BoardTheme } from '../../lib/boardThemes';
 import './Board.css';
 
 const CELL = 64;
@@ -57,6 +57,10 @@ function Board({
   } | null>(null);
   const boardRef = useRef(board);
   boardRef.current = board;
+  // 上一帧局面：用于在 lastMove 变化时识别落点原本是否有对方棋子（吃子）
+  const prevBoardRef = useRef(board);
+  // 当前走棋的被吃子（供"飞离"动画渲染）；非吃子/新局为 null
+  const captureRef = useRef<{ piece: PieceChar; at: Square; from: Square } | null>(null);
   const animQueueRef = useRef<{ piece: PieceChar; from: Square; to: Square }[]>([]);
   const playingRef = useRef(false);
   const rafRef = useRef(0);
@@ -69,8 +73,21 @@ function Board({
     // 新走棋才需要交棒给动画（隐藏落点子棋）；lastMove 变 null（新局/清局）
     // 直接置「已完成」，队列清空由下方 layout effect 负责
     animFinishedRef.current = lastMove === null;
+    // 吃子检测：上一帧局面在落点有棋子且与落子不同 → 记录被吃子。
+    // 合法走法的落点要么为空要么为对方棋子，故 prevPiece 存在即吃子；
+    // 退回/瞬移（lastMove 为 null 或落点原为空）不会误判
+    if (lastMove) {
+      const prevPiece = prevBoardRef.current[lastMove.to.row][lastMove.to.col];
+      const mover = board[lastMove.to.row][lastMove.to.col];
+      captureRef.current = prevPiece && prevPiece !== mover
+        ? { piece: prevPiece, at: lastMove.to, from: lastMove.from }
+        : null;
+    } else {
+      captureRef.current = null;
+    }
     lastMoveRef.current = lastMove;
   }
+  prevBoardRef.current = board;
   const onAnimDoneRef = useRef(onAnimDone);
   onAnimDoneRef.current = onAnimDone;
   // 动画看门狗定时器（rAF 中断时强制完成动画，防 playingRef 卡死）
@@ -85,7 +102,9 @@ function Board({
     // 若不重置，排队中的新动画播放期间落点不会隐藏 → 落点棋子闪现后插值再滑来
     animFinishedRef.current = false;
     const { piece, from, to } = next;
-    const start = performance.now();
+    // 动画时钟以首个 rAF 时间戳为起点：rAF 时间戳是帧开始时间，可能早于提交时的
+    // performance.now()，直接相减会得到负进度，首帧把棋子甩到起点反方向再弹回
+    let start: number | null = null;
     // 按走子距离定速（每格约 140ms，视觉速度恒定，避免长短距离看起来快慢不一）
     const dist = Math.hypot(to.row - from.row, to.col - from.col);
     const dur = Math.min(600, Math.max(200, dist * 140));
@@ -96,6 +115,7 @@ function Board({
       if (watchdogRef.current !== null) window.clearTimeout(watchdogRef.current);
       watchdogRef.current = window.setTimeout(() => {
         if (playingRef.current) {
+          cancelAnimationFrame(rafRef.current);
           playingRef.current = false;
           animFinishedRef.current = true;
           setAnim(null);
@@ -105,7 +125,10 @@ function Board({
       }, 500);
     };
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / dur);
+      // 看门狗已强制定格（rAF 长时间未回调）：丢弃残留帧，避免静止落点子与动画子叠显
+      if (!playingRef.current) return;
+      if (start === null) start = now;
+      const t = Math.max(0, Math.min(1, (now - start) / dur));
       setAnim({ piece, from, to, t });
       if (t < 1) {
         rafRef.current = requestAnimationFrame(tick);
@@ -127,32 +150,48 @@ function Board({
     // 同步设置初始帧（t=0）：局面已更新（目标格有子），若等 rAF 下一帧
     // 会有一整帧渲染 anim 为空 → 目标格棋子闪现一帧
     armWatchdog();
-    tick(start);
+    setAnim({ piece, from, to, t: 0 });
+    rafRef.current = requestAnimationFrame(tick);
   }, []);
 
   // 动画在绘制前同步启动（useLayoutEffect）：避免"局面已更新但 anim 未设置"的闪现帧
   useLayoutEffect(() => {
     // 新局/清局：丢弃排队中的旧走子动画，避免旧队列在新局面下回放（棋子乱飞）
     if (!lastMove) {
+      cancelAnimationFrame(rafRef.current);
+      if (watchdogRef.current !== null) window.clearTimeout(watchdogRef.current);
+      watchdogRef.current = null;
       animQueueRef.current = [];
       playingRef.current = false;
       animFinishedRef.current = true;
       setAnim(null);
       return;
     }
+    if (animFinishedRef.current) return;
     const { from, to } = lastMove;
     const piece = boardRef.current[to.row][to.col];
-    if (!piece) return;
+    if (!piece) {
+      // 没有棋子可动（如跨多手跳转/非法动画目标）：解锁等待方，避免动画锁永久挂起
+      animFinishedRef.current = true;
+      onAnimDoneRef.current?.();
+      return;
+    }
     animFinishedRef.current = false; // 新走棋：动画未完成
     animQueueRef.current.push({ piece, from, to });
     playNext();
   }, [lastMove, playNext]);
 
-  // 组件卸载时取消未完成的动画与看门狗
-  useEffect(() => {
+  useEffect(() => () => {
     cancelAnimationFrame(rafRef.current);
     if (watchdogRef.current !== null) window.clearTimeout(watchdogRef.current);
+    animQueueRef.current = [];
+    playingRef.current = false;
   }, []);
+
+  useEffect(() => {
+    setSelected(null);
+    setTargets([]);
+  }, [board]);
 
   const displayRow = (r: number) => flipped ? 9 - r : r;
   const displayCol = (c: number) => flipped ? 8 - c : c;
@@ -374,6 +413,41 @@ function Board({
     }
   }
 
+  // 棋子外形：圆 / 六边 / 八边（随主题），统一生成圆或多边形
+  const shapeEl = (
+    x: number, y: number, r: number, shape: string,
+    className: string, style?: React.CSSProperties, key?: string,
+  ) => {
+    if (shape === 'hex' || shape === 'oct') {
+      const n = shape === 'hex' ? 6 : 8;
+      const pts = Array.from({ length: n }, (_, i) => {
+        const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+        return `${(x + r * Math.cos(a)).toFixed(2)},${(y + r * Math.sin(a)).toFixed(2)}`;
+      }).join(' ');
+      return <polygon key={key} points={pts} className={className} style={style} />;
+    }
+    return <circle key={key} cx={x} cy={y} r={r} className={className} style={style} />;
+  };
+
+  // 棋子主体（釉面 + 边框装饰）：静态/动画/被吃子共用，保证造型一致
+  const renderPieceBody = (x: number, y: number, isRed: boolean) => {
+    const ps = theme.piece;
+    const shape = ps.shape ?? 'round';
+    const r = CELL * 0.42;
+    const bgClass = isRed ? 'piece-bg-red' : 'piece-bg-black';
+    const faceStyle = ps.faceGrad ? { fill: 'url(#piece-face-grad)' } : undefined;
+    const elems: React.JSX.Element[] = [];
+    if (ps.rim === 'glow') {
+      elems.push(shapeEl(x, y, r * 1.13, shape, 'piece-glow-halo', undefined, 'halo'));
+    }
+    elems.push(shapeEl(x, y, r, shape, bgClass, faceStyle, 'face'));
+    elems.push(shapeEl(x, y, r * 0.9, shape, 'piece-inner-ring', undefined, 'ring1'));
+    if (ps.rim === 'double') {
+      elems.push(shapeEl(x, y, r * 0.78, shape, 'piece-inner-ring', undefined, 'ring2'));
+    }
+    return elems;
+  };
+
   const renderPieces = () => {
     const pieces: React.JSX.Element[] = [];
     for (let r = 0; r < 10; r++) {
@@ -398,7 +472,7 @@ function Board({
           <g key={`p${r}${c}`}
             className={`piece-group${lifted ? ' lifted' : ''}`}
             onClick={() => handleClick(r, c)}
-            style={{ cursor: 'pointer' }}
+            style={{ cursor: 'pointer', color: isRed ? theme.piece.redInk : theme.piece.blackInk }}
           >
             {lifted && (
               <ellipse
@@ -407,12 +481,7 @@ function Board({
                 className="piece-shadow"
               />
             )}
-            <circle cx={x} cy={y} r={CELL * 0.42}
-              className={isRed ? 'piece-bg-red' : 'piece-bg-black'}
-            />
-            <circle cx={x} cy={y} r={CELL * 0.38}
-              className="piece-inner-ring"
-            />
+            {renderPieceBody(x, y, isRed)}
             <text x={x} y={y}
               className={isRed ? 'piece-text-red' : 'piece-text-black'}
               textAnchor="middle" dominantBaseline="central"
@@ -443,13 +512,8 @@ function Board({
     const y = toY(displayRow(from.row)) + (toY(displayRow(to.row)) - toY(displayRow(from.row))) * e;
     const isRed = isRedPiece(piece);
     return (
-      <g className="piece-group anim-piece" style={{ pointerEvents: 'none' }}>
-        <circle cx={x} cy={y} r={CELL * 0.42}
-          className={isRed ? 'piece-bg-red' : 'piece-bg-black'}
-        />
-        <circle cx={x} cy={y} r={CELL * 0.38}
-          className="piece-inner-ring"
-        />
+      <g className="piece-group anim-piece" style={{ pointerEvents: 'none', color: isRed ? theme.piece.redInk : theme.piece.blackInk }}>
+        {renderPieceBody(x, y, isRed)}
         <text x={x} y={y}
           className={isRed ? 'piece-text-red' : 'piece-text-black'}
           textAnchor="middle" dominantBaseline="central"
@@ -457,6 +521,63 @@ function Board({
         >
           {PIECE_NAMES[piece]}
         </text>
+      </g>
+    );
+  };
+
+  // 被吃子"飞离"动画：吃子时落点原本有对方棋子，局面更新后它已从 board 移除。
+  // 这里用上一帧记录的被吃子在落点补一个"幽灵"，随滑行进度 t 渲染——
+  // 走子逼近落点末段，被吃子沿冲击方向飞出、缩小、淡出、旋转，落点同时扩散一圈冲击波。
+  // 完全由现有滑行进度驱动（无额外定时器/状态机），动画结束即随 effectiveAnim 一起消失，
+  // 与"静态棋子接管落点"的既有交棒无缝衔接；回看/复盘的吃子同样生效。
+  const renderCapturedPiece = () => {
+    const cap = captureRef.current;
+    if (!cap || !effectiveAnim || animFinishedRef.current) return null;
+    if (effectiveAnim.to.row !== cap.at.row || effectiveAnim.to.col !== cap.at.col) return null;
+    const t = effectiveAnim.t;
+    const x = toX(displayCol(cap.at.col));
+    const y = toY(displayRow(cap.at.row));
+    const fx = toX(displayCol(cap.from.col));
+    const fy = toY(displayRow(cap.from.row));
+    let dx = x - fx;
+    let dy = y - fy;
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    // 滑行末段（easeOutCubic 下 t≈0.5 已逼近落点）开始飞离，二次缓入加速甩出
+    const k = Math.max(0, (t - 0.5) / 0.5);
+    const e = k * k;
+    const knock = CELL * 1.1 * e;
+    const scale = 1 - 0.55 * e;
+    const rot = 24 * e * (dx >= 0 ? 1 : -1);
+    const isRed = isRedPiece(cap.piece);
+    // 冲击波：落点处短暂扩散的光环（颜色随主题吃子色）
+    const rk = Math.max(0, (t - 0.6) / 0.4);
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {rk > 0 && rk < 1 && (
+          <circle
+            cx={x} cy={y}
+            r={CELL * (0.42 + 0.55 * rk)}
+            className="capture-impact-ring"
+            opacity={(1 - rk) * 0.7}
+          />
+        )}
+        <g
+          className="captured-piece"
+          style={{ color: isRed ? theme.piece.redInk : theme.piece.blackInk }}
+          transform={`translate(${x + dx * knock}, ${y + dy * knock}) rotate(${rot}) scale(${scale})`}
+          opacity={1 - e}
+        >
+          {renderPieceBody(0, 0, isRed)}
+          <text x={0} y={0}
+            className={isRed ? 'piece-text-red' : 'piece-text-black'}
+            textAnchor="middle" dominantBaseline="central"
+            fontSize={CELL * 0.44} fontWeight="bold"
+          >
+            {PIECE_NAMES[cap.piece]}
+          </text>
+        </g>
       </g>
     );
   };
@@ -486,6 +607,7 @@ function Board({
       ref={svgRef}
       viewBox={`0 0 ${SVG_W} ${SVG_H}`}
       className="xiangqi-board"
+      style={themeVars(theme)}
     >
       <defs>
         <linearGradient id="wood-grad" x1="0" y1="0" x2="1" y2="1">
@@ -509,6 +631,23 @@ function Board({
             values={`0 0 0 0 ${theme.noiseRgb[0]}  0 0 0 0 ${theme.noiseRgb[1]}  0 0 0 0 ${theme.noiseRgb[2]}  0 0 0 ${theme.grainAlpha} 0`}
           />
         </filter>
+        {/* 霓虹光晕：模糊源图叠加原图 → 网格/河界发光（仅酷炫主题启用） */}
+        {theme.glow ? (
+          <filter id="board-glow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation={theme.glow} result="glowBlur" />
+            <feMerge>
+              <feMergeNode in="glowBlur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        ) : null}
+        {/* 棋面釉面高光：径向渐变（左上高光→底色），立体陶瓷/玉石/金属感 */}
+        {theme.piece.faceGrad ? (
+          <radialGradient id="piece-face-grad" cx="35%" cy="30%" r="78%">
+            <stop offset="0%" stopColor={theme.piece.faceGrad[0]} />
+            <stop offset="100%" stopColor={theme.piece.faceGrad[1]} />
+          </radialGradient>
+        ) : null}
       </defs>
       <rect
         x="0" y="0" width={SVG_W} height={SVG_H}
@@ -536,12 +675,15 @@ function Board({
         filter="url(#wood-grain)"
       />
       {renderWoodRings()}
-      {renderGrid()}
-      {renderRiver()}
+      <g filter={theme.glow ? 'url(#board-glow)' : undefined}>
+        {renderGrid()}
+        {renderRiver()}
+      </g>
       {renderHighlights()}
       {renderClickTargets()}
       {renderPieces()}
       {renderArrow()}
+      {renderCapturedPiece()}
       {renderAnimPiece()}
     </svg>
   );
