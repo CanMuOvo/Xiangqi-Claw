@@ -92,8 +92,8 @@ interface SavedGameState {
 
 export default function App() {
   const game = useGame();
-  const engine = useEngine();
   const currentFen = game.currentFen();
+  const engine = useEngine(currentFen);
   const currentTurn = game.position.turn;
   const currentGameOver = game.gameOver;
   const engineConnected = engine.connected;

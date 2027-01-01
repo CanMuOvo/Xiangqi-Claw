@@ -33,11 +33,14 @@ interface AnalysisRequest {
   kind: 'main' | 'shallow';
 }
 
-export function useEngine() {
+export function useEngine(currentFen?: string) {
   const wsRef = useRef<WebSocket | null>(null);
   const requestIdRef = useRef(0);
   const queueRef = useRef<AnalysisRequest[]>([]);
   const streamIdRef = useRef(0);
+  const currentFenRef = useRef<string | null>(null);
+  const latestMainFenRef = useRef<string | null>(null);
+  const latestShallowFenRef = useRef<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [engineName, setEngineName] = useState<string | null>(null);
   const [info, setInfo] = useState<EngineInfo | null>(null);
@@ -48,9 +51,75 @@ export function useEngine() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    currentFenRef.current = currentFen ?? null;
+  }, [currentFen]);
+
+  useEffect(() => {
     let ws: WebSocket | null = null;
     let reconnectTimer: number | null = null;
     let disposed = false;
+    let rafId: number | null = null;
+    const pending = {
+      resetLines: false,
+      hasLines: false,
+      lines: new Map<number, EngineInfo>(),
+      info: null as EngineInfo | null,
+      shallow: null as ShallowScore | null,
+    };
+
+    const clearPending = () => {
+      pending.resetLines = false;
+      pending.hasLines = false;
+      pending.lines.clear();
+      pending.info = null;
+      pending.shallow = null;
+    };
+
+    // 把同一帧内到达的多条 info 合并成一次 React 更新（引擎流式分析时消息很密集）
+    const flushPending = () => {
+      rafId = null;
+      if (pending.hasLines) {
+        const entries = Array.from(pending.lines.entries());
+        const reset = pending.resetLines;
+        pending.hasLines = false;
+        pending.resetLines = false;
+        pending.lines.clear();
+        setLines((prev) => {
+          const next = reset ? [] : [...prev];
+          for (const [mipv, msg] of entries) next[mipv - 1] = msg;
+          return next.slice(0, 3);
+        });
+      }
+      if (pending.info) {
+        const nextInfo = pending.info;
+        pending.info = null;
+        setInfo(nextInfo);
+      }
+      if (pending.shallow) {
+        const nextShallow = pending.shallow;
+        pending.shallow = null;
+        setShallow(nextShallow);
+      }
+    };
+
+    const scheduleFlush = () => {
+      if (rafId === null) rafId = window.requestAnimationFrame(flushPending);
+    };
+
+    const flushNow = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+        flushPending();
+      }
+    };
+
+    const isFresh = (request: AnalysisRequest) => {
+      if (currentFenRef.current !== null && request.fen !== currentFenRef.current) return false;
+      return request.kind === 'main'
+        ? latestMainFenRef.current === request.fen
+        : latestShallowFenRef.current === request.fen;
+    };
 
     const finishRequest = () => {
       queueRef.current.shift();
@@ -72,6 +141,11 @@ export function useEngine() {
       };
       ws.onclose = () => {
         queueRef.current = [];
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        clearPending();
         setConnected(false);
         setAnalysing(false);
         if (!disposed) reconnectTimer = window.setTimeout(connect, 2000);
@@ -93,24 +167,31 @@ export function useEngine() {
 
         if (data.type === 'info') {
           const infoMsg = data as unknown as EngineInfo;
+          if (!isFresh(request)) return;
           const mipv = infoMsg.multipv ?? 1;
           if (infoMsg.depth <= 6 && mipv === 1) {
-            setShallow({ cp: infoMsg.score_cp, mate: infoMsg.score_mate, fen: infoMsg.fen });
+            pending.shallow = { cp: infoMsg.score_cp, mate: infoMsg.score_mate, fen: infoMsg.fen };
+            scheduleFlush();
           }
           if (request.kind !== 'main') return;
 
           const startsNewStream = streamIdRef.current !== request.id;
           streamIdRef.current = request.id;
-          setLines((prev) => {
-            const next = startsNewStream ? [] : [...prev];
-            next[mipv - 1] = infoMsg;
-            return next.slice(0, 3);
-          });
-          if (mipv === 1) setInfo(infoMsg);
+          if (startsNewStream) {
+            pending.resetLines = true;
+            pending.lines.clear();
+          }
+          pending.lines.set(mipv, infoMsg);
+          pending.hasLines = true;
+          if (mipv === 1) pending.info = infoMsg;
+          scheduleFlush();
         } else if (data.type === 'bestmove') {
-          if (request.kind === 'main') setResult(data as unknown as EngineResult);
+          const fresh = isFresh(request);
+          flushNow();
+          if (request.kind === 'main' && fresh) setResult(data as unknown as EngineResult);
           finishRequest();
         } else if (data.type === 'stopped') {
+          flushNow();
           finishRequest();
         }
       };
@@ -121,6 +202,11 @@ export function useEngine() {
     return () => {
       disposed = true;
       queueRef.current = [];
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      clearPending();
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       ws?.close();
     };
@@ -128,6 +214,8 @@ export function useEngine() {
 
   const send = useCallback((fen: string, depth: number, multipv: number, kind: 'main' | 'shallow') => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    if (kind === 'main') latestMainFenRef.current = fen;
+    else latestShallowFenRef.current = fen;
     queueRef.current.push({ id: ++requestIdRef.current, fen, kind });
     setError(null);
     if (kind === 'main') setAnalysing(true);

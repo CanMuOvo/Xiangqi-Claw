@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   type Position,
   type Side,
@@ -222,21 +222,42 @@ export function useGame(defaultFen: string = STARTING_FEN) {
     [baseFen],
   );
 
-  return {
-    position,
-    currentFen,
-    moveHistory,
-    currentIndex,
-    gameOver,
-    gameResult,
-    legalMoves,
-    legalTargets,
-    tryMove,
-    tryMoveUci,
-    goToMove,
-    reset,
-    loadMoves,
-    endGame,
-    baseFen,
-  };
+  // 返回值保持稳定引用：父组件因引擎分析等无关状态重渲染时，
+  // 依赖整个 game 对象的回调（如 handleBoardMove）不会失效，棋盘 memo 才能真正跳过重渲染
+  return useMemo(
+    () => ({
+      position,
+      currentFen,
+      moveHistory,
+      currentIndex,
+      gameOver,
+      gameResult,
+      legalMoves,
+      legalTargets,
+      tryMove,
+      tryMoveUci,
+      goToMove,
+      reset,
+      loadMoves,
+      endGame,
+      baseFen,
+    }),
+    [
+      position,
+      currentFen,
+      moveHistory,
+      currentIndex,
+      gameOver,
+      gameResult,
+      legalMoves,
+      legalTargets,
+      tryMove,
+      tryMoveUci,
+      goToMove,
+      reset,
+      loadMoves,
+      endGame,
+      baseFen,
+    ],
+  );
 }

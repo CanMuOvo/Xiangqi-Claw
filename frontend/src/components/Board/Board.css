@@ -153,6 +153,7 @@
 
 /* 滑动动画中的棋子 */
 .piece-group.anim-piece {
+  transition: none;
   filter: drop-shadow(2px 4px 5px rgba(0, 0, 0, 0.4));
 }
 

@@ -64,6 +64,13 @@ function Board({
   const animQueueRef = useRef<{ piece: PieceChar; from: Square; to: Square }[]>([]);
   const playingRef = useRef(false);
   const rafRef = useRef(0);
+  // 走子动画脱离 React 渲染：rAF 直接更新动画棋子的 DOM transform，避免每帧重渲染整棵 SVG
+  const animTRef = useRef(0);
+  const animPieceRef = useRef<SVGGElement | null>(null);
+  const ghostRef = useRef<SVGGElement | null>(null);
+  const impactRingRef = useRef<SVGCircleElement | null>(null);
+  const flippedRef = useRef(flipped);
+  flippedRef.current = flipped;
   // 最近一次动画是否已完成：完成后停止"渲染期派生初始动画"（lastMove 保留给上一步标记）
   const animFinishedRef = useRef(true);
   // 渲染期同步：识别"新的动画请求"（lastMove 变化）并立即置 animFinished=false，
@@ -108,6 +115,49 @@ function Board({
     // 按走子距离定速（每格约 140ms，视觉速度恒定，避免长短距离看起来快慢不一）
     const dist = Math.hypot(to.row - from.row, to.col - from.col);
     const dur = Math.min(600, Math.max(200, dist * 140));
+    const dispRow = (r: number) => (flippedRef.current ? 9 - r : r);
+    const dispCol = (c: number) => (flippedRef.current ? 8 - c : c);
+    // 逐帧只改动画棋子的 transform，不触发 React 渲染
+    const updateDom = (t: number) => {
+      const ease = 1 - Math.pow(1 - t, 3);
+      const x = toX(dispCol(from.col)) + (toX(dispCol(to.col)) - toX(dispCol(from.col))) * ease;
+      const y = toY(dispRow(from.row)) + (toY(dispRow(to.row)) - toY(dispRow(from.row))) * ease;
+      animPieceRef.current?.setAttribute('transform', `translate(${x} ${y})`);
+
+      const cap = captureRef.current;
+      const ghost = ghostRef.current;
+      if (ghost && cap && cap.at.row === to.row && cap.at.col === to.col) {
+        const gx = toX(dispCol(cap.at.col));
+        const gy = toY(dispRow(cap.at.row));
+        const fx = toX(dispCol(cap.from.col));
+        const fy = toY(dispRow(cap.from.row));
+        let dx = gx - fx;
+        let dy = gy - fy;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        const k = Math.max(0, (t - 0.5) / 0.5);
+        const e = k * k;
+        const knock = CELL * 1.1 * e;
+        const scale = 1 - 0.55 * e;
+        const rot = 24 * e * (dx >= 0 ? 1 : -1);
+        ghost.setAttribute(
+          'transform',
+          `translate(${gx + dx * knock} ${gy + dy * knock}) rotate(${rot}) scale(${scale})`,
+        );
+        ghost.setAttribute('opacity', String(1 - e));
+        const ring = impactRingRef.current;
+        if (ring) {
+          const rk = Math.max(0, (t - 0.6) / 0.4);
+          if (rk > 0 && rk < 1) {
+            ring.setAttribute('r', String(CELL * (0.42 + 0.55 * rk)));
+            ring.setAttribute('opacity', String((1 - rk) * 0.7));
+          } else {
+            ring.setAttribute('opacity', '0');
+          }
+        }
+      }
+    };
     // 动画看门狗：rAF 被系统节流/中断（手机切后台、低功耗模式）时，
     // playingRef 会一直卡 true，导致后续动画永远无法启动（表现为棋子瞬移）。
     // 每帧续命，rAF 停止后超时强制完成并复位。
@@ -129,7 +179,8 @@ function Board({
       if (!playingRef.current) return;
       if (start === null) start = now;
       const t = Math.max(0, Math.min(1, (now - start) / dur));
-      setAnim({ piece, from, to, t });
+      animTRef.current = t;
+      updateDom(t);
       if (t < 1) {
         rafRef.current = requestAnimationFrame(tick);
         armWatchdog();
@@ -150,6 +201,7 @@ function Board({
     // 同步设置初始帧（t=0）：局面已更新（目标格有子），若等 rAF 下一帧
     // 会有一整帧渲染 anim 为空 → 目标格棋子闪现一帧
     armWatchdog();
+    animTRef.current = 0;
     setAnim({ piece, from, to, t: 0 });
     rafRef.current = requestAnimationFrame(tick);
   }, []);
@@ -190,7 +242,7 @@ function Board({
 
   useEffect(() => {
     setSelected(null);
-    setTargets([]);
+    setTargets((prev) => (prev.length === 0 ? prev : []));
   }, [board]);
 
   const displayRow = (r: number) => flipped ? 9 - r : r;
@@ -502,19 +554,25 @@ function Board({
     return pieces;
   };
 
-  // 滑动动画中的棋子：插值位置渲染，动画结束由静态棋子接管
+  // 滑动动画中的棋子：DOM 逐帧更新位置，组件仅在动画开始/结束时渲染
   const renderAnimPiece = () => {
     if (!effectiveAnim) return null;
-    const { piece, from, to, t } = effectiveAnim;
+    const { piece, from, to } = effectiveAnim;
+    const t = anim ? animTRef.current : effectiveAnim.t;
     // easeOutCubic：加速启动、平稳落地
     const e = 1 - Math.pow(1 - t, 3);
     const x = toX(displayCol(from.col)) + (toX(displayCol(to.col)) - toX(displayCol(from.col))) * e;
     const y = toY(displayRow(from.row)) + (toY(displayRow(to.row)) - toY(displayRow(from.row))) * e;
     const isRed = isRedPiece(piece);
     return (
-      <g className="piece-group anim-piece" style={{ pointerEvents: 'none', color: isRed ? theme.piece.redInk : theme.piece.blackInk }}>
-        {renderPieceBody(x, y, isRed)}
-        <text x={x} y={y}
+      <g
+        ref={animPieceRef}
+        className="piece-group anim-piece"
+        style={{ pointerEvents: 'none', color: isRed ? theme.piece.redInk : theme.piece.blackInk }}
+        transform={`translate(${x} ${y})`}
+      >
+        {renderPieceBody(0, 0, isRed)}
+        <text x={0} y={0}
           className={isRed ? 'piece-text-red' : 'piece-text-black'}
           textAnchor="middle" dominantBaseline="central"
           fontSize={CELL * 0.44} fontWeight="bold"
@@ -534,7 +592,7 @@ function Board({
     const cap = captureRef.current;
     if (!cap || !effectiveAnim || animFinishedRef.current) return null;
     if (effectiveAnim.to.row !== cap.at.row || effectiveAnim.to.col !== cap.at.col) return null;
-    const t = effectiveAnim.t;
+    const t = anim ? animTRef.current : effectiveAnim.t;
     const x = toX(displayCol(cap.at.col));
     const y = toY(displayRow(cap.at.row));
     const fx = toX(displayCol(cap.from.col));
@@ -553,20 +611,21 @@ function Board({
     const isRed = isRedPiece(cap.piece);
     // 冲击波：落点处短暂扩散的光环（颜色随主题吃子色）
     const rk = Math.max(0, (t - 0.6) / 0.4);
+    const ringVisible = rk > 0 && rk < 1;
     return (
       <g style={{ pointerEvents: 'none' }}>
-        {rk > 0 && rk < 1 && (
-          <circle
-            cx={x} cy={y}
-            r={CELL * (0.42 + 0.55 * rk)}
-            className="capture-impact-ring"
-            opacity={(1 - rk) * 0.7}
-          />
-        )}
+        <circle
+          ref={impactRingRef}
+          cx={x} cy={y}
+          r={CELL * (0.42 + 0.55 * Math.min(1, rk))}
+          className="capture-impact-ring"
+          opacity={ringVisible ? (1 - rk) * 0.7 : 0}
+        />
         <g
+          ref={ghostRef}
           className="captured-piece"
           style={{ color: isRed ? theme.piece.redInk : theme.piece.blackInk }}
-          transform={`translate(${x + dx * knock}, ${y + dy * knock}) rotate(${rot}) scale(${scale})`}
+          transform={`translate(${x + dx * knock} ${y + dy * knock}) rotate(${rot}) scale(${scale})`}
           opacity={1 - e}
         >
           {renderPieceBody(0, 0, isRed)}
